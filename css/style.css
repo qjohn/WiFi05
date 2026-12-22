@@ -1,0 +1,50 @@
+.tab-btn {
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.tab-btn.active {
+  background-color: #2563eb;
+  color: #ffffff;
+}
+
+.app-sidebar {
+  transition: width 0.22s ease, opacity 0.18s ease;
+}
+
+@media (min-width: 1024px) {
+  .app-shell.sidebar-hidden .app-sidebar {
+    width: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .app-shell.sidebar-hidden .app-sidebar {
+    display: none;
+  }
+}
+
+.toast-show {
+  opacity: 1 !important;
+  transform: translateY(0) !important;
+  pointer-events: auto !important;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .app-shell {
+    display: block !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-show {
+    display: block !important;
+  }
+  .shadow-sm {
+    box-shadow: none !important;
+  }
+}

@@ -1,0 +1,570 @@
+const sb = window.supabase.createClient(
+  window.APP_CONFIG.supabaseUrl,
+  window.APP_CONFIG.supabaseAnonKey
+);
+
+const state = {
+  isAdmin: false,
+  selectedMonth: new Date().toISOString().slice(0, 7),
+  members: [],
+  allPayments: [],
+  allExpenses: [],
+  settings: {
+    group_name: 'Kas WiFi Kelompok',
+    isp_name: 'ISP Kelompok',
+    due_day: 10,
+    payment_info: 'Belum diatur.'
+  },
+  searchQuery: '',
+  filterStatus: 'all',
+  showInactive: false
+};
+
+let cashflowChart = null;
+let toastTimer = null;
+
+// === UTILITAS ===
+const formatRp = (num) => new Intl.NumberFormat('id-ID', {
+  style: 'currency', currency: 'IDR', maximumFractionDigits: 0
+}).format(num || 0);
+
+const escapeHtml = (str = '') => String(str).replace(/[&<>"']/g, m => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[m]));
+
+function showToast(message) {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.classList.add('toast-show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('toast-show'), 2800);
+}
+
+function openModal(id) {
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+
+function updateAdminUI() {
+  document.getElementById('authBtn').textContent = state.isAdmin ? 'Logout Admin' : 'Login Admin';
+  document.querySelectorAll('.admin-only').forEach(el => {
+    if (el.tagName === 'LABEL') {
+      el.classList.toggle('hidden', !state.isAdmin);
+      el.classList.toggle('flex', state.isAdmin);
+    } else {
+      el.classList.toggle('hidden', !state.isAdmin);
+    }
+  });
+}
+
+// === AMBIL & RENDER DATA ===
+async function loadData() {
+  const [mRes, pRes, eRes, sRes] = await Promise.all([
+    sb.from('members').select('*').order('name'),
+    sb.from('payments').select('*'),
+    sb.from('expenses').select('*').order('created_at', { ascending: false }),
+    sb.from('app_settings').select('*').eq('id', 1).maybeSingle()
+  ]);
+
+  state.members = mRes.data || [];
+  state.allPayments = pRes.data || [];
+  state.allExpenses = eRes.data || [];
+  if (sRes.data) state.settings = sRes.data;
+
+  renderAll();
+}
+
+function renderAll() {
+  renderHeaderAndSettings();
+  renderStatsAndChart();
+  renderMembersTable();
+  renderExpensesList();
+  updateAdminUI();
+}
+
+function renderHeaderAndSettings() {
+  const s = state.settings;
+  document.title = s.group_name;
+  document.getElementById('appTitle').textContent = s.group_name;
+  document.getElementById('appSubtitle').textContent = `${s.isp_name} • Jatuh tempo tiap tanggal ${s.due_day}`;
+
+  document.getElementById('infoGroupName').textContent = s.group_name;
+  document.getElementById('infoIspName').textContent = s.isp_name;
+  document.getElementById('infoDueDay').textContent = `Tanggal ${s.due_day} setiap bulan`;
+  document.getElementById('infoPaymentText').textContent = s.payment_info;
+
+  document.getElementById('setGroupName').value = s.group_name;
+  document.getElementById('setIspName').value = s.isp_name;
+  document.getElementById('setDueDay').value = s.due_day;
+  document.getElementById('setPaymentInfo').value = s.payment_info;
+}
+
+function renderStatsAndChart() {
+  const activeMembers = state.members.filter(m => m.is_active);
+  const monthPayments = state.allPayments.filter(p => p.billing_month === state.selectedMonth);
+  const monthExpenses = state.allExpenses.filter(e => e.billing_month === state.selectedMonth);
+
+  const totalTarget = activeMembers.reduce((sum, m) => sum + m.monthly_fee, 0);
+  const totalCollected = monthPayments.reduce((sum, p) => sum + p.amount, 0);
+  const totalMonthExp = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const totalAllIn = state.allPayments.reduce((sum, p) => sum + p.amount, 0);
+  const totalAllOut = state.allExpenses.reduce((sum, e) => sum + e.amount, 0);
+
+  const activePaidCount = activeMembers.filter(m =>
+    monthPayments.some(p => p.member_id === m.id)
+  ).length;
+
+  document.getElementById('statCollected').textContent = formatRp(totalCollected);
+  document.getElementById('statTarget').textContent = `Target: ${formatRp(totalTarget)}`;
+  document.getElementById('statUnpaid').textContent = formatRp(Math.max(0, totalTarget - totalCollected));
+  document.getElementById('statCount').textContent = `${activePaidCount} dari ${activeMembers.length} anggota aktif lunas`;
+  document.getElementById('statExpense').textContent = formatRp(totalMonthExp);
+  document.getElementById('statBalance').textContent = formatRp(totalAllIn - totalAllOut);
+
+  // Hitung 6 bulan terakhir berdasarkan bulan terpilih
+  const [yr, mo] = state.selectedMonth.split('-').map(Number);
+  const months = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(yr, (mo - 1) - i, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const label = d.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' });
+    months.push({ key, label });
+  }
+
+  const incomeSeries = months.map(m =>
+    state.allPayments.filter(p => p.billing_month === m.key).reduce((s, p) => s + p.amount, 0)
+  );
+  const expenseSeries = months.map(m =>
+    state.allExpenses.filter(e => e.billing_month === m.key).reduce((s, e) => s + e.amount, 0)
+  );
+
+  const ctx = document.getElementById('cashflowChart').getContext('2d');
+  if (cashflowChart) cashflowChart.destroy();
+  cashflowChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: months.map(m => m.label),
+      datasets: [
+        { label: 'Pemasukan', data: incomeSeries, backgroundColor: '#10b981', borderRadius: 6 },
+        { label: 'Pengeluaran', data: expenseSeries, backgroundColor: '#f43f5e', borderRadius: 6 }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom' } },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: { callback: (val) => 'Rp ' + (val / 1000) + 'rb' }
+        }
+      }
+    }
+  });
+}
+
+function renderMembersTable() {
+  const monthPayments = state.allPayments.filter(p => p.billing_month === state.selectedMonth);
+  const query = state.searchQuery.toLowerCase();
+
+  const filtered = state.members.filter(m => {
+    if (!state.showInactive && !m.is_active) return false;
+    if (query && !m.name.toLowerCase().includes(query)) return false;
+    const isPaid = monthPayments.some(p => p.member_id === m.id);
+    if (state.filterStatus === 'paid' && !isPaid) return false;
+    if (state.filterStatus === 'unpaid' && isPaid) return false;
+    return true;
+  });
+
+  const tbody = document.getElementById('memberTableBody');
+  if (filtered.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">Tidak ada data anggota yang sesuai.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(m => {
+    const payment = monthPayments.find(p => p.member_id === m.id);
+    const isPaid = Boolean(payment);
+    const cleanPhone = (m.phone || '').replace(/\D/g, '').replace(/^0/, '62');
+    const waMsg = encodeURIComponent(
+      `Halo ${m.name}, pengingat iuran ${state.settings.group_name} periode ${state.selectedMonth} sebesar ${formatRp(m.monthly_fee)} (jatuh tempo tgl ${state.settings.due_day}).\n\nInfo bayar:\n${state.settings.payment_info}`
+    );
+
+    const statusBadge = isPaid
+      ? '<span class="bg-emerald-100 text-emerald-700 text-xs font-semibold px-2.5 py-1 rounded-full">Lunas</span>'
+      : '<span class="bg-amber-100 text-amber-700 text-xs font-semibold px-2.5 py-1 rounded-full">Belum Bayar</span>';
+
+    const inactiveTag = !m.is_active
+      ? '<span class="ml-1.5 text-[10px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded">Nonaktif</span>'
+      : '';
+
+    const proofBtn = payment?.proof_url
+      ? `<button onclick="openProofModal('${payment.id}')" class="text-xs text-blue-600 hover:underline ml-2">Lihat Bukti</button>`
+      : '';
+
+    const methodInfo = isPaid
+      ? `<div class="text-xs text-slate-700">${escapeHtml(payment.payment_method || 'Tunai')}${proofBtn}</div>
+         ${payment.notes ? `<div class="text-[11px] text-slate-400">${escapeHtml(payment.notes)}</div>` : ''}`
+      : '<span class="text-xs text-slate-400">-</span>';
+
+    return `
+      <tr class="hover:bg-slate-50 ${m.is_active ? '' : 'opacity-60'}">
+        <td class="px-4 py-3 font-medium">${escapeHtml(m.name)}${inactiveTag}</td>
+        <td class="px-4 py-3">${formatRp(m.monthly_fee)}</td>
+        <td class="px-4 py-3">${statusBadge}</td>
+        <td class="px-4 py-3">${methodInfo}</td>
+        <td class="px-4 py-3 text-right admin-only ${state.isAdmin ? '' : 'hidden'} no-print whitespace-nowrap space-x-1.5">
+          ${(!isPaid && cleanPhone) ? `<a href="https://wa.me/${cleanPhone}?text=${waMsg}" target="_blank" class="text-xs text-emerald-600 font-medium hover:underline">WA</a>` : ''}
+          ${isPaid
+            ? `<button onclick="cancelPayment('${payment.id}')" class="text-xs bg-slate-200 px-2.5 py-1 rounded hover:bg-slate-300">Batal</button>`
+            : `<button onclick="openPayModal('${m.id}')" class="text-xs bg-emerald-600 text-white px-2.5 py-1 rounded hover:bg-emerald-700">Bayar</button>`}
+          <button onclick="openEditMemberModal('${m.id}')" class="text-xs text-blue-600 hover:underline">Edit</button>
+          <button onclick="deleteMember('${m.id}')" class="text-xs text-rose-600 hover:underline">Hapus</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function renderExpensesList() {
+  const monthExpenses = state.allExpenses.filter(e => e.billing_month === state.selectedMonth);
+  const total = monthExpenses.reduce((s, e) => s + e.amount, 0);
+  document.getElementById('expenseMonthTotal').textContent = formatRp(total);
+
+  const list = document.getElementById('expenseList');
+  if (monthExpenses.length === 0) {
+    list.innerHTML = '<li class="px-4 py-8 text-center text-slate-400">Belum ada pengeluaran di bulan ini.</li>';
+    return;
+  }
+
+  list.innerHTML = monthExpenses.map(e => `
+    <li class="px-4 py-3.5 flex items-center justify-between gap-4">
+      <div>
+        <span class="text-[11px] uppercase font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded mr-2">
+          ${escapeHtml(e.category || 'Lainnya')}
+        </span>
+        <span class="font-medium text-slate-800">${escapeHtml(e.title)}</span>
+      </div>
+      <div class="flex items-center gap-3 shrink-0">
+        <span class="font-semibold text-rose-600">- ${formatRp(e.amount)}</span>
+        <button onclick="deleteExpense('${e.id}')" class="admin-only ${state.isAdmin ? '' : 'hidden'} no-print text-xs text-slate-400 hover:text-rose-600">
+          Hapus
+        </button>
+      </div>
+    </li>
+  `).join('');
+}
+
+// === AKSI MODAL & DATABASE ===
+function openAddMemberModal() {
+  document.getElementById('memberModalTitle').textContent = 'Tambah Anggota';
+  document.getElementById('memberForm').reset();
+  document.getElementById('memberId').value = '';
+  document.getElementById('memberFee').value = 50000;
+  document.getElementById('memberActiveWrap').classList.add('hidden');
+  document.getElementById('memberActiveWrap').classList.remove('flex');
+  openModal('memberModal');
+}
+
+function openEditMemberModal(memberId) {
+  const m = state.members.find(x => x.id === memberId);
+  if (!m) return;
+  document.getElementById('memberModalTitle').textContent = 'Edit Anggota';
+  document.getElementById('memberId').value = m.id;
+  document.getElementById('memberName').value = m.name;
+  document.getElementById('memberPhone').value = m.phone || '';
+  document.getElementById('memberFee').value = m.monthly_fee;
+  document.getElementById('memberActive').checked = m.is_active;
+  document.getElementById('memberActiveWrap').classList.remove('hidden');
+  document.getElementById('memberActiveWrap').classList.add('flex');
+  openModal('memberModal');
+}
+
+function openPayModal(memberId) {
+  const m = state.members.find(x => x.id === memberId);
+  if (!m) return;
+  document.getElementById('payForm').reset();
+  document.getElementById('payMemberId').value = m.id;
+  document.getElementById('payMemberName').textContent = `${m.name} • Periode ${state.selectedMonth}`;
+  document.getElementById('payAmount').value = m.monthly_fee;
+  openModal('payModal');
+}
+
+function openProofModal(paymentId) {
+  const p = state.allPayments.find(x => x.id === paymentId);
+  if (!p || !p.proof_url) return;
+  const m = state.members.find(x => x.id === p.member_id);
+  document.getElementById('proofCaption').textContent = `Bukti Bayar • ${m ? m.name : ''} (${p.billing_month})`;
+  document.getElementById('proofImage').src = p.proof_url;
+  openModal('proofModal');
+}
+
+async function cancelPayment(paymentId) {
+  if (!confirm('Batalkan status lunas pembayaran ini?')) return;
+  const p = state.allPayments.find(x => x.id === paymentId);
+
+  // Hapus file bukti di storage jika ada
+  if (p?.proof_url && p.proof_url.includes('/bukti-bayar/')) {
+    const filePath = p.proof_url.split('/bukti-bayar/')[1];
+    if (filePath) await sb.storage.from('bukti-bayar').remove([decodeURIComponent(filePath)]);
+  }
+
+  const { error } = await sb.from('payments').delete().eq('id', paymentId);
+  if (error) return alert('Gagal membatalkan: ' + error.message);
+  showToast('Pembayaran dibatalkan');
+  loadData();
+}
+
+async function deleteMember(memberId) {
+  if (!confirm('Hapus permanen anggota beserta riwayat pembayarannya? Jika hanya berhenti sementara, pilih Edit lalu nonaktifkan.')) return;
+  const { error } = await sb.from('members').delete().eq('id', memberId);
+  if (error) return alert('Gagal menghapus: ' + error.message);
+  showToast('Anggota dihapus');
+  loadData();
+}
+
+async function deleteExpense(expenseId) {
+  if (!confirm('Hapus catatan pengeluaran ini?')) return;
+  const { error } = await sb.from('expenses').delete().eq('id', expenseId);
+  if (error) return alert('Gagal menghapus: ' + error.message);
+  showToast('Pengeluaran dihapus');
+  loadData();
+}
+
+// === REKAP WA & EKSPOR CSV ===
+function copyWhatsAppRecap() {
+  const activeMembers = state.members.filter(m => m.is_active);
+  const monthPayments = state.allPayments.filter(p => p.billing_month === state.selectedMonth);
+  const monthExpenses = state.allExpenses.filter(e => e.billing_month === state.selectedMonth);
+
+  const paidList = [];
+  const unpaidList = [];
+
+  activeMembers.forEach(m => {
+    const p = monthPayments.find(x => x.member_id === m.id);
+    if (p) paidList.push(`- ${m.name} (${formatRp(p.amount)})`);
+    else unpaidList.push(`- ${m.name} (${formatRp(m.monthly_fee)})`);
+  });
+
+  const collected = monthPayments.reduce((s, p) => s + p.amount, 0);
+  const expMonth = monthExpenses.reduce((s, e) => s + e.amount, 0);
+  const balance = state.allPayments.reduce((s, p) => s + p.amount, 0)
+    - state.allExpenses.reduce((s, e) => s + e.amount, 0);
+
+  const text = [
+    `*REKAP ${state.settings.group_name.toUpperCase()}*`,
+    `Periode: ${state.selectedMonth} | Jatuh Tempo: Tgl ${state.settings.due_day}`,
+    ``,
+    `✅ *Sudah Lunas (${paidList.length}):*`,
+    paidList.length ? paidList.join('\n') : '- Belum ada',
+    ``,
+    `⏳ *Belum Bayar (${unpaidList.length}):*`,
+    unpaidList.length ? unpaidList.join('\n') : '- Semua lunas!',
+    ``,
+    `💰 *Ringkasan Kas:*`,
+    `- Terkumpul Bulan Ini: ${formatRp(collected)}`,
+    `- Pengeluaran Bulan Ini: ${formatRp(expMonth)}`,
+    `- Total Saldo Kas: ${formatRp(balance)}`,
+    ``,
+    `Cek detail lengkap: ${window.location.href}`
+  ].join('\n');
+
+  navigator.clipboard.writeText(text)
+    .then(() => showToast('Rekap WA berhasil disalin!'))
+    .catch(() => alert('Gagal menyalin otomatis. Pastikan halaman dibuka lewat HTTPS.'));
+}
+
+function exportCsv() {
+  const activeMembers = state.members.filter(m => m.is_active);
+  const monthPayments = state.allPayments.filter(p => p.billing_month === state.selectedMonth);
+
+  const rows = [['Nama', 'Iuran Bulanan', 'Status', 'Nominal Dibayar', 'Metode', 'Tanggal Bayar', 'Catatan']];
+  activeMembers.forEach(m => {
+    const p = monthPayments.find(x => x.member_id === m.id);
+    rows.push([
+      m.name,
+      m.monthly_fee,
+      p ? 'Lunas' : 'Belum Bayar',
+      p ? p.amount : 0,
+      p ? (p.payment_method || '') : '',
+      p ? new Date(p.paid_at).toLocaleDateString('id-ID') : '',
+      p ? (p.notes || '') : ''
+    ]);
+  });
+
+  const csvContent = '\uFEFF' + rows.map(r =>
+    r.map(val => `"${String(val).replace(/"/g, '""')}"`).join(',')
+  ).join('\n');
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `laporan-wifi-${state.selectedMonth}.csv`;
+  link.click();
+  showToast('File CSV berhasil diunduh');
+}
+
+// === EVENT LISTENERS ===
+document.getElementById('monthPicker').value = state.selectedMonth;
+document.getElementById('monthPicker').addEventListener('change', (e) => {
+  state.selectedMonth = e.target.value;
+  renderAll();
+});
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+    btn.classList.add('active');
+    document.getElementById(`tab-${btn.dataset.tab}`).classList.remove('hidden');
+  });
+});
+
+document.getElementById('searchMember').addEventListener('input', (e) => {
+  state.searchQuery = e.target.value;
+  renderMembersTable();
+});
+
+document.getElementById('filterStatus').addEventListener('change', (e) => {
+  state.filterStatus = e.target.value;
+  renderMembersTable();
+});
+
+document.getElementById('showInactiveToggle').addEventListener('change', (e) => {
+  state.showInactive = e.target.checked;
+  renderMembersTable();
+});
+
+document.getElementById('authBtn').addEventListener('click', async () => {
+  if (state.isAdmin) {
+    await sb.auth.signOut();
+    showToast('Berhasil logout');
+  } else {
+    openModal('loginModal');
+  }
+});
+
+document.getElementById('openAddMemberBtn').addEventListener('click', openAddMemberModal);
+document.getElementById('openAddExpenseBtn').addEventListener('click', () => openModal('expenseModal'));
+document.getElementById('copyWaBtn').addEventListener('click', copyWhatsAppRecap);
+document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { error } = await sb.auth.signInWithPassword({
+    email: document.getElementById('loginEmail').value,
+    password: document.getElementById('loginPassword').value
+  });
+  if (error) return alert('Login gagal: ' + error.message);
+  closeModal('loginModal');
+  e.target.reset();
+  showToast('Login admin berhasil');
+});
+
+document.getElementById('memberForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('memberId').value;
+  const payload = {
+    name: document.getElementById('memberName').value.trim(),
+    phone: document.getElementById('memberPhone').value.trim(),
+    monthly_fee: Number(document.getElementById('memberFee').value),
+    is_active: id ? document.getElementById('memberActive').checked : true
+  };
+
+  const { error } = id
+    ? await sb.from('members').update(payload).eq('id', id)
+    : await sb.from('members').insert([payload]);
+
+  if (error) return alert('Gagal menyimpan anggota: ' + error.message);
+  closeModal('memberModal');
+  showToast(id ? 'Data anggota diperbarui' : 'Anggota ditambahkan');
+  loadData();
+});
+
+document.getElementById('payForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const submitBtn = document.getElementById('paySubmitBtn');
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Menyimpan...';
+
+  try {
+    const memberId = document.getElementById('payMemberId').value;
+    const file = document.getElementById('payProofFile').files[0];
+    let proofUrl = null;
+
+    if (file) {
+      if (file.size > 3 * 1024 * 1024) {
+        throw new Error('Ukuran gambar melebihi batas 3 MB.');
+      }
+      const ext = file.name.split('.').pop().toLowerCase();
+      const filePath = `${state.selectedMonth}/${memberId}_${Date.now()}.${ext}`;
+      const { error: upErr } = await sb.storage.from('bukti-bayar').upload(filePath, file);
+      if (upErr) throw upErr;
+      const { data: pub } = sb.storage.from('bukti-bayar').getPublicUrl(filePath);
+      proofUrl = pub.publicUrl;
+    }
+
+    const { error } = await sb.from('payments').insert([{
+      member_id: memberId,
+      billing_month: state.selectedMonth,
+      amount: Number(document.getElementById('payAmount').value),
+      payment_method: document.getElementById('payMethod').value,
+      notes: document.getElementById('payNotes').value.trim() || null,
+      proof_url: proofUrl
+    }]);
+    if (error) throw error;
+
+    closeModal('payModal');
+    showToast('Pembayaran berhasil dicatat');
+    loadData();
+  } catch (err) {
+    alert('Gagal menyimpan: ' + err.message);
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Simpan Lunas';
+  }
+});
+
+document.getElementById('expenseForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { error } = await sb.from('expenses').insert([{
+    category: document.getElementById('expenseCategory').value,
+    title: document.getElementById('expenseTitle').value.trim(),
+    amount: Number(document.getElementById('expenseAmount').value),
+    billing_month: state.selectedMonth
+  }]);
+  if (error) return alert('Gagal mencatat pengeluaran: ' + error.message);
+  closeModal('expenseModal');
+  e.target.reset();
+  showToast('Pengeluaran dicatat');
+  loadData();
+});
+
+document.getElementById('settingsForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { error } = await sb.from('app_settings').upsert({
+    id: 1,
+    group_name: document.getElementById('setGroupName').value.trim(),
+    isp_name: document.getElementById('setIspName').value.trim(),
+    due_day: Number(document.getElementById('setDueDay').value),
+    payment_info: document.getElementById('setPaymentInfo').value.trim()
+  });
+  if (error) return alert('Gagal menyimpan pengaturan: ' + error.message);
+  showToast('Pengaturan berhasil disimpan');
+  loadData();
+});
+
+// === INISIALISASI ===
+sb.auth.onAuthStateChange((_event, session) => {
+  state.isAdmin = Boolean(session);
+  renderAll();
+});
+
+sb.auth.getSession().then(({ data }) => {
+  state.isAdmin = Boolean(data.session);
+  loadData();
+});
