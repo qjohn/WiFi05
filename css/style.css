@@ -1,28 +1,200 @@
-.tab-btn {
+:root {
+  --theme-primary: #2563eb;
+  --theme-primary-text: #ffffff;
+  --theme-sidebar: #0f172a;
+  --theme-sidebar-text: #f8fafc;
+  --theme-sidebar-muted: #94a3b8;
+  --theme-sidebar-hover: rgba(255, 255, 255, 0.08);
+  --theme-sidebar-border: #1e293b;
+  --theme-bg: #f1f5f9;
+  --theme-card: #ffffff;
+  --theme-text: #1e293b;
+  --theme-text-muted: #64748b;
+  --theme-border: #e2e8f0;
+  --theme-surface-muted: #f8fafc;
+  --theme-input-bg: #ffffff;
+  --theme-radius: 12px;
+  --theme-font-size: 16px;
+  --theme-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html {
+  font-size: var(--theme-font-size);
+}
+
+body.theme-active {
+  font-family: var(--theme-font);
+  background-color: var(--theme-bg) !important;
+  color: var(--theme-text) !important;
+}
+
+body.theme-active.theme-dark {
+  color-scheme: dark;
+}
+
+/* Sidebar */
+body.theme-active #appSidebar {
+  background-color: var(--theme-sidebar) !important;
+  color: var(--theme-sidebar-text) !important;
+}
+
+body.theme-active #appSidebar > div > div {
+  border-color: var(--theme-sidebar-border) !important;
+}
+
+body.theme-active #appTitle {
+  color: var(--theme-sidebar-text) !important;
+}
+
+body.theme-active #appSubtitle {
+  color: var(--theme-sidebar-muted) !important;
+}
+
+body.theme-active .tab-btn {
+  color: var(--theme-sidebar-muted) !important;
+  border-radius: calc(var(--theme-radius) * 0.65) !important;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.tab-btn.active {
-  background-color: #2563eb;
-  color: #ffffff;
+body.theme-active .tab-btn:hover {
+  background-color: var(--theme-sidebar-hover) !important;
+  color: var(--theme-sidebar-text) !important;
 }
 
-.app-sidebar {
-  transition: width 0.22s ease, opacity 0.18s ease;
+body.theme-active .tab-btn.active {
+  background-color: var(--theme-primary) !important;
+  color: var(--theme-primary-text) !important;
 }
 
-@media (min-width: 1024px) {
-  .app-shell.sidebar-hidden .app-sidebar {
-    width: 0;
-    opacity: 0;
-    pointer-events: none;
-  }
+/* Header, Kartu, Modal */
+body.theme-active header,
+body.theme-active .bg-white {
+  background-color: var(--theme-card) !important;
+  color: var(--theme-text);
 }
 
-@media (max-width: 1023px) {
-  .app-shell.sidebar-hidden .app-sidebar {
-    display: none;
-  }
+body.theme-active .rounded-xl {
+  border-radius: var(--theme-radius) !important;
+}
+
+body.theme-active .rounded-lg {
+  border-radius: calc(var(--theme-radius) * 0.65) !important;
+}
+
+/* Border & Garis Pemisah */
+body.theme-active header,
+body.theme-active .border-slate-200,
+body.theme-active .border-slate-300,
+body.theme-active .border-slate-100,
+body.theme-active .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--theme-border) !important;
+}
+
+/* Teks Netral */
+body.theme-active .text-slate-900,
+body.theme-active .text-slate-800 {
+  color: var(--theme-text) !important;
+}
+
+body.theme-active .text-slate-700,
+body.theme-active .text-slate-600,
+body.theme-active .text-slate-500,
+body.theme-active .text-slate-400 {
+  color: var(--theme-text-muted) !important;
+}
+
+/* Latar Halus */
+body.theme-active .bg-slate-50,
+body.theme-active tbody tr:hover {
+  background-color: var(--theme-surface-muted) !important;
+}
+
+body.theme-active span.bg-slate-100 {
+  background-color: var(--theme-surface-muted) !important;
+  color: var(--theme-text-muted) !important;
+}
+
+/* Input, Select, Textarea */
+body.theme-active input:not([type="checkbox"]):not([type="color"]):not([type="file"]),
+body.theme-active select,
+body.theme-active textarea {
+  background-color: var(--theme-input-bg) !important;
+  color: var(--theme-text) !important;
+  border-color: var(--theme-border) !important;
+}
+
+/* Tombol Aksi Utama */
+body.theme-active .bg-blue-600 {
+  background-color: var(--theme-primary) !important;
+  color: var(--theme-primary-text) !important;
+}
+
+body.theme-active .bg-blue-600:hover {
+  filter: brightness(0.92);
+}
+
+/* Penyesuaian Mode Gelap */
+body.theme-active.theme-dark button.bg-slate-900 {
+  background-color: var(--theme-primary) !important;
+  color: var(--theme-primary-text) !important;
+}
+
+body.theme-active.theme-dark .bg-blue-50 {
+  background-color: rgba(37, 99, 235, 0.16) !important;
+  border-color: rgba(96, 165, 250, 0.3) !important;
+}
+
+body.theme-active.theme-dark .text-blue-800 {
+  color: #93c5fd !important;
+}
+
+body.theme-active.theme-dark .bg-slate-200 {
+  background-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+body.theme-active.theme-dark .bg-slate-200:hover {
+  background-color: #475569 !important;
+}
+
+body.theme-active.theme-dark .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.2) !important;
+  color: #6ee7b7 !important;
+}
+
+body.theme-active.theme-dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.2) !important;
+  color: #fcd34d !important;
+}
+
+body.theme-active.theme-dark #sidebarToggleBtn {
+  background-color: var(--theme-input-bg) !important;
+  color: var(--theme-text) !important;
+}
+
+body.theme-active.theme-dark #sidebarToggleBtn:hover {
+  background-color: var(--theme-surface-muted) !important;
+}
+
+body.theme-active.theme-dark #toast {
+  background-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+/* Kontrol Pemilih Tema */
+.theme-color-input {
+  width: 2.5rem;
+  height: 2.25rem;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--theme-border);
+  background: transparent;
+  cursor: pointer;
+}
+
+.preset-btn.preset-active {
+  outline: 2px solid var(--theme-primary);
+  outline-offset: 2px;
 }
 
 .toast-show {
@@ -32,10 +204,12 @@
 }
 
 @media print {
-  body {
+  body,
+  body.theme-active {
     background: #ffffff !important;
+    color: #0f172a !important;
   }
-  .app-shell {
+  #appShell {
     display: block !important;
   }
   .no-print {

@@ -3,13 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Keuangan WiFi-05</title>
+  <title>Kuangan WiFi-05</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0f172a" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
-  <link rel="stylesheet" href="css/style.css?v=2" />
+  <link rel="stylesheet" href="css/style.css?v=3" />
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
   <div id="appShell" class="min-h-screen w-full flex flex-col lg:flex-row">
@@ -17,7 +20,7 @@
     <aside id="appSidebar" class="w-full lg:w-64 lg:min-h-screen bg-slate-900 text-slate-100 shrink-0 no-print">
       <div class="w-full lg:w-64 flex flex-col">
         <div class="p-4 lg:p-6 border-b border-slate-800">
-          <h1 id="appTitle" class="text-xl font-bold text-white leading-tight">Keuangan WiFi-05</h1>
+          <h1 id="appTitle" class="text-xl font-bold text-white leading-tight">Kuangan WiFi-05</h1>
           <p id="appSubtitle" class="text-xs text-slate-400 mt-1">Koneksi Terjaga, Keuangan Terbuka</p>
         </div>
 
@@ -38,7 +41,7 @@
       </div>
     </aside>
 
-    <!-- Area Konten Utama (Melebar Penuh di Desktop) -->
+    <!-- Area Konten Utama -->
     <div class="flex-1 min-w-0 flex flex-col min-h-screen">
       <!-- Top Bar -->
       <header class="bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 no-print">
@@ -55,7 +58,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
-          <p class="text-sm font-semibold text-slate-700 hidden sm:block">Panel Keuangan Langganan WiFi</p>
+          <p class="text-sm font-semibold text-slate-700 hidden sm:block">Kuangan WiFi-05</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 ml-auto">
@@ -179,7 +182,7 @@
         </div>
 
         <!-- TAB 4: INFO PEMBAYARAN & PENGATURAN -->
-        <div id="tab-info" class="tab-panel hidden">
+        <div id="tab-info" class="tab-panel hidden space-y-6">
           <div class="flex flex-col xl:flex-row gap-6 items-start">
             <section class="flex-1 w-full bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
               <h2 class="text-lg font-bold text-slate-900">Informasi Pembayaran Iuran</h2>
@@ -203,7 +206,7 @@
               </div>
             </section>
 
-            <!-- Form Pengaturan Khusus Admin -->
+            <!-- Form Pengaturan Aplikasi Khusus Admin -->
             <section id="settingsAdminCard" class="admin-only hidden flex-1 w-full bg-white p-6 rounded-xl shadow-sm border border-slate-200">
               <h2 class="text-lg font-bold text-slate-900 mb-4">Pengaturan Aplikasi (Admin)</h2>
               <form id="settingsForm" class="space-y-4">
@@ -231,6 +234,125 @@
               </form>
             </section>
           </div>
+
+          <!-- Panel Pengaturan Tampilan & Tema (Khusus Admin) -->
+          <section id="themeAdminCard" class="admin-only hidden w-full bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-5">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Pengaturan Tampilan & Tema (Admin)</h2>
+              <p class="text-xs text-slate-500 mt-1">Setiap pilihan langsung terlihat secara langsung. Klik <strong>Simpan Tema</strong> agar berlaku untuk semua anggota.</p>
+            </div>
+
+            <!-- Preset Tema Cepat -->
+            <div>
+              <p class="text-xs font-semibold text-slate-600 uppercase mb-2">Preset Tema Cepat</p>
+              <div class="flex flex-wrap gap-2.5">
+                <button type="button" data-preset="blue" class="preset-btn flex items-center gap-2 border border-slate-200 bg-slate-50 px-3 py-2 rounded-lg text-xs font-medium text-slate-800 cursor-pointer">
+                  <span class="w-3.5 h-3.5 rounded-full" style="background:#2563eb"></span> Biru Modern
+                </button>
+                <button type="button" data-preset="emerald" class="preset-btn flex items-center gap-2 border border-slate-200 bg-slate-50 px-3 py-2 rounded-lg text-xs font-medium text-slate-800 cursor-pointer">
+                  <span class="w-3.5 h-3.5 rounded-full" style="background:#059669"></span> Hijau Emerald
+                </button>
+                <button type="button" data-preset="purple" class="preset-btn flex items-center gap-2 border border-slate-200 bg-slate-50 px-3 py-2 rounded-lg text-xs font-medium text-slate-800 cursor-pointer">
+                  <span class="w-3.5 h-3.5 rounded-full" style="background:#7c3aed"></span> Ungu Elegan
+                </button>
+                <button type="button" data-preset="dark" class="preset-btn flex items-center gap-2 border border-slate-200 bg-slate-50 px-3 py-2 rounded-lg text-xs font-medium text-slate-800 cursor-pointer">
+                  <span class="w-3.5 h-3.5 rounded-full" style="background:#0f172a; border:1px solid #475569"></span> Mode Gelap
+                </button>
+                <button type="button" data-preset="warm" class="preset-btn flex items-center gap-2 border border-slate-200 bg-slate-50 px-3 py-2 rounded-lg text-xs font-medium text-slate-800 cursor-pointer">
+                  <span class="w-3.5 h-3.5 rounded-full" style="background:#d97706"></span> Krem Hangat
+                </button>
+              </div>
+            </div>
+
+            <form id="themeForm" class="space-y-5">
+              <!-- Pemilih Warna -->
+              <div>
+                <p class="text-xs font-semibold text-slate-600 uppercase mb-2.5">Kustomisasi Warna</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                  <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-2">
+                    <div>
+                      <p class="text-xs font-semibold text-slate-700">Warna Utama</p>
+                      <p id="hexPrimary" class="text-[11px] text-slate-400 font-mono">#2563EB</p>
+                    </div>
+                    <input type="color" id="themePrimary" class="theme-color-input" value="#2563eb" />
+                  </div>
+                  <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-2">
+                    <div>
+                      <p class="text-xs font-semibold text-slate-700">Menu Samping</p>
+                      <p id="hexSidebar" class="text-[11px] text-slate-400 font-mono">#0F172A</p>
+                    </div>
+                    <input type="color" id="themeSidebar" class="theme-color-input" value="#0f172a" />
+                  </div>
+                  <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-2">
+                    <div>
+                      <p class="text-xs font-semibold text-slate-700">Latar Halaman</p>
+                      <p id="hexBg" class="text-[11px] text-slate-400 font-mono">#F1F5F9</p>
+                    </div>
+                    <input type="color" id="themeBg" class="theme-color-input" value="#f1f5f9" />
+                  </div>
+                  <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-2">
+                    <div>
+                      <p class="text-xs font-semibold text-slate-700">Warna Kartu</p>
+                      <p id="hexCard" class="text-[11px] text-slate-400 font-mono">#FFFFFF</p>
+                    </div>
+                    <input type="color" id="themeCard" class="theme-color-input" value="#ffffff" />
+                  </div>
+                  <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-2">
+                    <div>
+                      <p class="text-xs font-semibold text-slate-700">Warna Teks</p>
+                      <p id="hexText" class="text-[11px] text-slate-400 font-mono">#1E293B</p>
+                    </div>
+                    <input type="color" id="themeText" class="theme-color-input" value="#1e293b" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Gaya Umum -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Mode Tampilan</label>
+                  <select id="themeMode" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                    <option value="light">Terang (Light)</option>
+                    <option value="dark">Gelap (Dark)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Jenis Huruf (Font)</label>
+                  <select id="themeFont" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                    <option value="system">Bawaan Perangkat</option>
+                    <option value="inter">Inter</option>
+                    <option value="jakarta">Plus Jakarta Sans</option>
+                    <option value="poppins">Poppins</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Sudut Kartu</label>
+                  <select id="themeRadius" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                    <option value="4px">Tegas / Kotak</option>
+                    <option value="12px">Sedang (Standar)</option>
+                    <option value="20px">Bulat Lembut</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Ukuran Teks</label>
+                  <select id="themeFontSize" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                    <option value="14px">Kecil / Padat</option>
+                    <option value="16px">Normal</option>
+                    <option value="17px">Agak Besar</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                <button type="submit" id="saveThemeBtn" class="bg-blue-600 text-white px-5 py-2 rounded-lg text-sm font-medium cursor-pointer">
+                  Simpan Tema
+                </button>
+                <button type="button" id="resetThemeBtn" class="border border-slate-300 bg-white text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50 cursor-pointer">
+                  Reset Default
+                </button>
+              </div>
+            </form>
+          </section>
         </div>
       </main>
     </div>
@@ -337,6 +459,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/theme.js?v=1"></script>
   <script>
     (function () {
       const sidebar = document.getElementById('appSidebar');
