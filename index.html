@@ -461,31 +461,6 @@
   <script src="js/app.js"></script>
   <script src="js/theme.js?v=1"></script>
   <script src="js/layout.js?v=1"></script>
-  <script>
-    (function () {
-      const sidebar = document.getElementById('appSidebar');
-      const toggleBtn = document.getElementById('sidebarToggleBtn');
-
-      if (!sidebar || !toggleBtn) return;
-
-      let sidebarHidden = false;
-
-      toggleBtn.addEventListener('click', function () {
-        sidebarHidden = !sidebarHidden;
-        if (sidebarHidden) {
-          sidebar.classList.add('hidden');
-          sidebar.style.display = 'none';
-        } else {
-          sidebar.classList.remove('hidden');
-          sidebar.style.display = '';
-        }
-        toggleBtn.setAttribute('aria-expanded', String(!sidebarHidden));
-        toggleBtn.title = sidebarHidden ? 'Tampilkan menu' : 'Sembunyikan menu';
-        setTimeout(function () {
-          window.dispatchEvent(new Event('resize'));
-        }, 60);
-      });
-    })();
-  </script>
+  <script src="js/motion.js?v=1"></script>
 </body>
 </html>
