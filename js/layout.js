@@ -1,7 +1,7 @@
 (function () {
   const CACHE_KEY = 'kas_wifi_layout_v1';
 
-  const SECTION_KEYS = ['stats', 'actions', 'chart'];
+  const SECTION_KEYS = ['stats', 'chart', 'actions'];
   const CARD_KEYS = ['collected', 'unpaid', 'expense', 'balance'];
   const NAV_KEYS = ['dashboard', 'members', 'expenses', 'info'];
   const BLOCK_TYPES = ['note', 'callout', 'list', 'contact'];
@@ -38,7 +38,8 @@
     statCols: 4,
     chartHeight: 420,
     sidebarPos: 'left',
-    pageWidth: 'full'
+    pageWidth: 'full',
+    actionsMovedToBottom: true
   };
 
   let savedLayout = cloneLayout(DEFAULT_LAYOUT);
@@ -544,9 +545,16 @@
       });
     }
     const allowedSections = [...SECTION_KEYS, ...customBlocks.map(b => b.id)];
+    let sections = sanitizeOrder(r.sections, allowedSections);
+
+    // Migrasi sekali: pindahkan Bagikan & Ekspor ke paling bawah untuk layout lama
+    if (!r.actionsMovedToBottom) {
+      sections = sections.filter(k => k !== 'actions');
+      sections.push('actions');
+    }
 
     return {
-      sections: sanitizeOrder(r.sections, allowedSections),
+      sections,
       hiddenSections: Array.isArray(r.hiddenSections)
         ? r.hiddenSections.filter(k => allowedSections.includes(k))
         : [],
@@ -556,7 +564,8 @@
       statCols: [1, 2, 4].includes(Number(r.statCols)) ? Number(r.statCols) : 4,
       chartHeight: [260, 420, 560].includes(Number(r.chartHeight)) ? Number(r.chartHeight) : 420,
       sidebarPos: r.sidebarPos === 'right' ? 'right' : 'left',
-      pageWidth: r.pageWidth === 'boxed' ? 'boxed' : 'full'
+      pageWidth: r.pageWidth === 'boxed' ? 'boxed' : 'full',
+      actionsMovedToBottom: true
     };
   }
 
@@ -1179,7 +1188,7 @@
     const keepBlocks = draftLayout.customBlocks.map(b => ({ ...b }));
     draftLayout = cloneLayout(DEFAULT_LAYOUT);
     draftLayout.customBlocks = keepBlocks;
-    draftLayout.sections = [...SECTION_KEYS, ...keepBlocks.map(b => b.id)];
+    draftLayout.sections = ['stats', 'chart', ...keepBlocks.map(b => b.id), 'actions'];
     syncToolbarControls();
     applyLayout(draftLayout);
     if (typeof showToast === 'function') {

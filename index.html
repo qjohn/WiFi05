@@ -96,6 +96,14 @@
             </div>
           </section>
 
+          <!-- Grafik 6 Bulan -->
+          <section class="bg-white p-5 lg:p-6 rounded-xl shadow-sm border border-slate-200">
+            <h2 class="font-semibold text-slate-900 mb-4">Arus Kas 6 Bulan Terakhir</h2>
+            <div class="h-72 lg:h-[420px]">
+              <canvas id="cashflowChart"></canvas>
+            </div>
+          </section>
+
           <!-- Aksi Laporan Cepat -->
           <section class="bg-white p-4 lg:p-5 rounded-xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
             <div>
@@ -112,14 +120,6 @@
               <button id="printBtn" type="button" class="bg-slate-200 text-slate-800 text-xs font-medium px-3.5 py-2 rounded-lg hover:bg-slate-300 cursor-pointer">
                 Cetak / PDF
               </button>
-            </div>
-          </section>
-
-          <!-- Grafik 6 Bulan -->
-          <section class="bg-white p-5 lg:p-6 rounded-xl shadow-sm border border-slate-200">
-            <h2 class="font-semibold text-slate-900 mb-4">Arus Kas 6 Bulan Terakhir</h2>
-            <div class="h-72 lg:h-[420px]">
-              <canvas id="cashflowChart"></canvas>
             </div>
           </section>
         </div>
@@ -461,6 +461,7 @@
   <script src="js/app.js"></script>
   <script src="js/theme.js?v=1"></script>
   <script src="js/layout.js?v=1"></script>
+  <script src="js/isp-split.js?v=1"></script>
   <script src="js/motion.js?v=1"></script>
 </body>
 </html>
