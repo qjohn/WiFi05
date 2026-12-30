@@ -23,6 +23,7 @@
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
+      touch-action: none;
       transition: opacity 0.26s ease, visibility 0s linear 0.26s;
     }
     #mtSidebarBackdrop.mt-backdrop-open {
@@ -30,6 +31,16 @@
       visibility: visible;
       pointer-events: auto;
       transition: opacity 0.26s ease, visibility 0s linear 0s;
+    }
+
+    /* Kunci scroll halaman belakang saat menu melayang terbuka */
+    html.mt-scroll-locked,
+    body.mt-scroll-locked {
+      overflow: hidden !important;
+      overscroll-behavior: none !important;
+    }
+    #appSidebar {
+      touch-action: pan-y;
     }
 
     /* Panel Menu Samping Melayang (Desktop & Mobile) */
@@ -371,6 +382,11 @@
         box-shadow: none !important;
         animation: none !important;
       }
+      html.mt-scroll-locked,
+      body.mt-scroll-locked {
+        overflow: visible !important;
+        padding-right: 0 !important;
+      }
     }
 
     /* Hormati Preferensi Kurangi Gerakan Perangkat */
@@ -432,6 +448,30 @@
 
   // Default tertutup agar halaman utama langsung penuh saat dibuka
   let sidebarOpen = false;
+  let isScrollLocked = false;
+  let prevBodyPaddingRight = '';
+
+  function lockBodyScroll() {
+    if (isScrollLocked) return;
+    isScrollLocked = true;
+    const scrollbarW = window.innerWidth - document.documentElement.clientWidth;
+    prevBodyPaddingRight = document.body.style.paddingRight;
+    if (scrollbarW > 0) {
+      const currentPad = parseFloat(window.getComputedStyle(document.body).paddingRight) || 0;
+      document.body.style.paddingRight = `${currentPad + scrollbarW}px`;
+    }
+    document.documentElement.classList.add('mt-scroll-locked');
+    document.body.classList.add('mt-scroll-locked');
+  }
+
+  function unlockBodyScroll() {
+    if (!isScrollLocked) return;
+    isScrollLocked = false;
+    document.documentElement.classList.remove('mt-scroll-locked');
+    document.body.classList.remove('mt-scroll-locked');
+    document.body.style.paddingRight = prevBodyPaddingRight;
+    prevBodyPaddingRight = '';
+  }
 
   function setSidebarOpen(nextOpen) {
     sidebarOpen = Boolean(nextOpen);
@@ -443,6 +483,9 @@
     sidebar.classList.toggle('mt-sidebar-open', sidebarOpen);
     backdrop.classList.toggle('mt-backdrop-open', sidebarOpen);
     toggleBtn.classList.toggle('mt-is-open', sidebarOpen);
+
+    if (sidebarOpen) lockBodyScroll();
+    else unlockBodyScroll();
 
     toggleBtn.setAttribute('aria-expanded', String(sidebarOpen));
     toggleBtn.title = sidebarOpen ? 'Tutup menu' : 'Buka menu';
@@ -472,6 +515,10 @@
   });
 
   backdrop.addEventListener('click', () => setSidebarOpen(false));
+  backdrop.addEventListener('touchmove', (e) => {
+    if (sidebarOpen) e.preventDefault();
+  }, { passive: false });
+  window.addEventListener('pagehide', unlockBodyScroll);
   closeBtn.addEventListener('click', () => setSidebarOpen(false));
 
   document.addEventListener('keydown', (e) => {

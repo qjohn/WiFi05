@@ -323,9 +323,15 @@
   const quickFeeSaveBtn = document.getElementById('quickFeeSaveBtn');
 
   function getSelectedMonth() {
-    return (typeof state !== 'undefined' && state.selectedMonth)
-      ? state.selectedMonth
-      : new Date().toISOString().slice(0, 7);
+    if (typeof state !== 'undefined' && state && /^\d{4}-\d{2}$/.test(state.selectedMonth || '')) {
+      return state.selectedMonth;
+    }
+    const picker = document.getElementById('monthPicker');
+    if (picker && /^\d{4}-\d{2}$/.test(picker.value || '')) {
+      return picker.value;
+    }
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   }
 
   function applySelectedRecordToForm(recordId) {
@@ -385,7 +391,29 @@
   }
 
   function closeQuickFeeModal() {
+    if (quickFeeModal.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
     quickFeeModal.classList.add('hidden');
+    activeRecords = [];
+    activeRecordId = '__new__';
+  }
+
+  function syncQuickFeeAuth(isAdmin) {
+    ispCard.querySelector('#editIspBtn')?.classList.toggle('hidden', !isAdmin);
+    adminFeeCard.querySelector('#editAdminFeeBtn')?.classList.toggle('hidden', !isAdmin);
+    if (!isAdmin) {
+      closeQuickFeeModal();
+    }
+  }
+
+  if (typeof sb !== 'undefined' && sb.auth) {
+    sb.auth.getSession().then(({ data }) => {
+      syncQuickFeeAuth(Boolean(data && data.session));
+    });
+    sb.auth.onAuthStateChange((_event, session) => {
+      syncQuickFeeAuth(Boolean(session));
+    });
   }
 
   ispCard.querySelector('#editIspBtn')?.addEventListener('click', (e) => {

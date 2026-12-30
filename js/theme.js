@@ -294,15 +294,22 @@
       saveBtn.disabled = true;
       saveBtn.textContent = 'Menyimpan...';
 
-      const { error } = await sb
+      const { data: updated, error } = await sb
         .from('app_settings')
-        .upsert({ id: 1, theme_config: currentTheme });
+        .update({ theme_config: currentTheme })
+        .eq('id', 1)
+        .select('id')
+        .maybeSingle();
 
       saveBtn.disabled = false;
       saveBtn.textContent = 'Simpan Tema';
 
       if (error) {
         alert('Gagal menyimpan tema: ' + error.message);
+        return;
+      }
+      if (!updated) {
+        alert('Baris pengaturan (id = 1) belum tersedia atau akses ditolak. Simpan Pengaturan Aplikasi terlebih dahulu.');
         return;
       }
 
