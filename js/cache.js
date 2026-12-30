@@ -86,6 +86,7 @@
   }
 
   function formatSyncTime(ts) {
+    if (!Number.isFinite(ts)) return '';
     const d = new Date(ts);
     if (Number.isNaN(d.getTime())) return '';
     const now = new Date();
@@ -177,8 +178,13 @@
   let badgeText = null;
   let hideTimer = null;
   let offlineTimer = null;
-  let liveDataArrived = false;
+  let onlineDebounceTimer = null;
+
   let restoredEntry = null;
+  let lastSyncedAt = null;
+  let hasEverSynced = false;
+  let lastLoadFailed = false;
+  let isSyncing = false;
 
   function ensureBadge() {
     if (badgeEl) return;
@@ -214,22 +220,30 @@
     badgeEl.classList.remove('kc-hidden');
   }
 
-  function showOfflineHint() {
-    if (liveDataArrived || !restoredEntry) return;
-    const stamp = formatSyncTime(restoredEntry.updatedAt);
-    showBadge('offline', stamp ? `Offline • Data tersimpan (${stamp})` : 'Offline • Data tersimpan');
+  function showOfflineHint(customPrefix) {
+    clearTimeout(offlineTimer);
+    const ts = lastSyncedAt || (restoredEntry && restoredEntry.updatedAt);
+    const stamp = formatSyncTime(ts);
+    const prefix = customPrefix || (navigator.onLine === false ? 'Offline' : 'Gagal memperbarui');
+    if (stamp) {
+      showBadge('offline', `${prefix} • Data tersimpan (${stamp})`);
+    } else if (hasEverSynced || navigator.onLine === false) {
+      showBadge('offline', `${prefix} • Koneksi terputus`);
+    }
   }
 
-  function markSynced() {
-    if (liveDataArrived) return;
-    liveDataArrived = true;
+  function markSynced(forceShow) {
     clearTimeout(offlineTimer);
+    hasEverSynced = true;
+    lastLoadFailed = false;
+    lastSyncedAt = Date.now();
 
-    if (restoredEntry && badgeEl && !badgeEl.classList.contains('kc-hidden')) {
+    const wasVisible = badgeEl && !badgeEl.classList.contains('kc-hidden');
+    if (forceShow || wasVisible) {
       showBadge('ok', 'Data terbaru tersinkron');
       hideTimer = setTimeout(() => {
         badgeEl?.classList.add('kc-hidden');
-      }, 1100);
+      }, 1200);
     }
   }
 
@@ -320,18 +334,55 @@
   // === INISIALISASI SAAT HALAMAN DIBUKA ===
   const currentMonth = getSelectedMonth();
   if (hasStateData()) {
-    liveDataArrived = true;
+    hasEverSynced = true;
+    lastSyncedAt = Date.now();
     saveSnapshot(currentMonth);
   } else if (restoreSnapshot(currentMonth)) {
     if (navigator.onLine === false) {
-      showOfflineHint();
+      lastLoadFailed = true;
+      showOfflineHint('Offline');
     } else {
       showBadge('sync', 'Menyinkronkan data terbaru...');
-      offlineTimer = setTimeout(showOfflineHint, OFFLINE_HINT_MS);
+      offlineTimer = setTimeout(() => {
+        if (!hasEverSynced) showOfflineHint('Koneksi lambat');
+      }, OFFLINE_HINT_MS);
     }
   }
 
-  window.addEventListener('offline', showOfflineHint);
+  // Tampilkan cache saat ganti bulan bila data live belum sempat dimuat
+  const monthPicker = document.getElementById('monthPicker');
+  if (monthPicker) {
+    monthPicker.addEventListener('change', () => {
+      if (!hasStateData()) {
+        const month = monthPicker.value;
+        if (/^\d{4}-\d{2}$/.test(month || '') && restoreSnapshot(month)) {
+          if (navigator.onLine === false || lastLoadFailed) {
+            showOfflineHint();
+          }
+        }
+      }
+    });
+  }
+
+  // Pantau status koneksi browser secara terus-menerus
+  window.addEventListener('offline', () => {
+    lastLoadFailed = true;
+    clearTimeout(onlineDebounceTimer);
+    showOfflineHint('Offline');
+  });
+
+  window.addEventListener('online', () => {
+    clearTimeout(onlineDebounceTimer);
+    onlineDebounceTimer = setTimeout(() => {
+      if (navigator.onLine === false) return;
+      if (typeof window.loadData === 'function' && !isSyncing) {
+        showBadge('sync', 'Kembali online • Menyinkronkan...');
+        Promise.resolve(window.loadData()).catch(() => {
+          showOfflineHint('Gagal memperbarui');
+        });
+      }
+    }, 400);
+  });
 
   // === BUNGKUS renderStatsAndChart SECARA SINKRON (SEBELUM COUNT-UP) ===
   if (typeof window.renderStatsAndChart === 'function') {
@@ -340,23 +391,38 @@
       const result = origRenderStats.apply(this, args);
       if (hasStateData()) {
         saveSnapshot(getSelectedMonth());
-        markSynced();
       }
       return result;
     };
   }
 
-  // === BUNGKUS loadData UNTUK MENANDAI STATUS SELESAI / OFFLINE ===
+  // === BUNGKUS loadData UNTUK TRACKING SINKRON & OFFLINE BERKELANJUTAN ===
   if (typeof window.loadData === 'function') {
     const origLoadData = window.loadData;
     window.loadData = async function (...args) {
+      isSyncing = true;
       try {
         const res = await origLoadData.apply(this, args);
-        markSynced();
+        if (navigator.onLine === false) {
+          lastLoadFailed = true;
+          showOfflineHint('Offline');
+        } else if (hasStateData()) {
+          saveSnapshot(getSelectedMonth());
+          markSynced(false);
+        } else if (restoredEntry) {
+          // Kemungkinan error fetch tertangkap diam-diam di app.js
+          lastLoadFailed = true;
+          showOfflineHint('Gagal memperbarui');
+        } else {
+          clearTimeout(offlineTimer);
+        }
         return res;
       } catch (err) {
+        lastLoadFailed = true;
         showOfflineHint();
         throw err;
+      } finally {
+        isSyncing = false;
       }
     };
   }

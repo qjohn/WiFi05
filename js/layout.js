@@ -1,8 +1,662 @@
+/* =====================================================================
+ * layout.js — Modul Gabungan:
+ *   BAGIAN 1: Kartu Tagihan ISP & Biaya Admin, Modal Ubah Cepat, Grafik 4 Batang
+ *   BAGIAN 2: Layout Editor (6 Kartu, Blok Kustom, Panah Menu HP, Simpan DB)
+ * ===================================================================== */
+
+// =====================================================================
+// BAGIAN 1: PEMISAHAN TAGIHAN ISP & BIAYA ADMIN
+// =====================================================================
+(function () {
+  if (document.getElementById('statIspCard')) return;
+
+  const collectedEl = document.getElementById('statCollected');
+  const unpaidEl = document.getElementById('statUnpaid');
+  const expenseEl = document.getElementById('statExpense');
+  const balanceEl = document.getElementById('statBalance');
+
+  const statsSection = collectedEl ? collectedEl.closest('section') : null;
+  const collectedCard = collectedEl ? collectedEl.parentElement : null;
+  const unpaidCard = unpaidEl ? unpaidEl.parentElement : null;
+  const expenseCard = expenseEl ? expenseEl.parentElement : null;
+  const balanceCard = balanceEl ? balanceEl.parentElement : null;
+
+  if (!statsSection || !collectedCard || !unpaidCard || !expenseCard || !balanceCard) return;
+
+  const reducedMotionQuery = window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : { matches: false };
+
+  const rpFormatter = new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0
+  });
+  const formatRpLocal = (num) => rpFormatter.format(num === 0 ? 0 : (num || 0));
+
+  const CATEGORY_ISP = 'Tagihan ISP';
+  const CATEGORY_ADMIN = 'Biaya Admin';
+
+  function isIspExpense(e) {
+    return String(e?.category || '').trim().toLowerCase() === 'tagihan isp';
+  }
+
+  function isAdminFeeExpense(e) {
+    return String(e?.category || '').trim().toLowerCase() === 'biaya admin';
+  }
+
+  // === 1. TAMBAHKAN OPSI "Biaya Admin" DI DROPDOWN MODAL PENGELUARAN ===
+  const expenseCategorySelect = document.getElementById('expenseCategory');
+  if (expenseCategorySelect) {
+    const hasAdminOpt = Array.from(expenseCategorySelect.options).some(
+      opt => opt.value.trim().toLowerCase() === 'biaya admin'
+    );
+    if (!hasAdminOpt) {
+      const opt = document.createElement('option');
+      opt.value = CATEGORY_ADMIN;
+      opt.textContent = CATEGORY_ADMIN;
+      if (expenseCategorySelect.options.length > 0) {
+        expenseCategorySelect.options[0].after(opt);
+      } else {
+        expenseCategorySelect.appendChild(opt);
+      }
+    }
+  }
+
+  // === 2. INJEKSI STYLE KARTU & TOMBOL UBAH (GRID & URUTAN DIKELOLA BAGIAN 2) ===
+  const styleEl = document.createElement('style');
+  styleEl.id = 'isp-split-styles';
+  styleEl.textContent = `
+    .isp-text-accent {
+      color: #4f46e5;
+    }
+    .admin-fee-accent {
+      color: #0f766e;
+    }
+    .isp-edit-btn {
+      background-color: #eef2ff;
+      color: #4338ca;
+      border: 1px solid #c7d2fe;
+      transition: background-color 0.15s ease, opacity 0.15s ease;
+    }
+    .isp-edit-btn:hover {
+      background-color: #e0e7ff;
+    }
+    .admin-fee-edit-btn {
+      background-color: #f0fdfa;
+      color: #0f766e;
+      border: 1px solid #99f6e4;
+      transition: background-color 0.15s ease, opacity 0.15s ease;
+    }
+    .admin-fee-edit-btn:hover {
+      background-color: #ccfbf1;
+    }
+
+    body.theme-dark .isp-text-accent {
+      color: #a5b4fc !important;
+    }
+    body.theme-dark .admin-fee-accent {
+      color: #5eead4 !important;
+    }
+    body.theme-dark .isp-edit-btn {
+      background-color: rgba(99, 102, 241, 0.2) !important;
+      color: #c7d2fe !important;
+      border-color: rgba(129, 140, 248, 0.35) !important;
+    }
+    body.theme-dark .isp-edit-btn:hover {
+      background-color: rgba(99, 102, 241, 0.32) !important;
+    }
+    body.theme-dark .admin-fee-edit-btn {
+      background-color: rgba(20, 184, 166, 0.2) !important;
+      color: #99f6e4 !important;
+      border-color: rgba(45, 212, 191, 0.35) !important;
+    }
+    body.theme-dark .admin-fee-edit-btn:hover {
+      background-color: rgba(20, 184, 166, 0.32) !important;
+    }
+
+    #statIsp,
+    #statAdminFee {
+      font-variant-numeric: tabular-nums;
+    }
+
+    body:not(.le-editing) #tab-dashboard:not(.hidden) .mt-stat-card:nth-child(5) {
+      animation-delay: 0.2s;
+    }
+    body:not(.le-editing) #tab-dashboard:not(.hidden) .mt-stat-card:nth-child(6) {
+      animation-delay: 0.25s;
+    }
+
+    /* Nonaktifkan tombol Ubah selama mode Atur Layout agar tidak terpencet saat menggeser */
+    body.le-editing .isp-edit-btn,
+    body.le-editing .admin-fee-edit-btn {
+      pointer-events: none !important;
+      opacity: 0.4 !important;
+    }
+
+    /* Kompatibilitas opsional jika skeleton.js diaktifkan kembali */
+    body.sk-loading .isp-sk-text,
+    body.theme-active.sk-loading .isp-sk-text {
+      position: relative;
+      color: transparent !important;
+      user-select: none;
+      pointer-events: none;
+    }
+    body.sk-loading .isp-sk-text::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      width: var(--isp-sk-w, 66%);
+      height: var(--isp-sk-h, 0.85em);
+      border-radius: 6px;
+      background: var(--sk-base, rgba(148, 163, 184, 0.24));
+    }
+    body.sk-loading .isp-edit-btn,
+    body.sk-loading .admin-fee-edit-btn {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    /* Modal Ubah Nominal Cepat */
+    #quickFeeModal {
+      animation: mtFadeIn 0.18s ease;
+    }
+    #quickFeeModal > form {
+      animation: mtModalPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @media print {
+      .isp-edit-btn,
+      .admin-fee-edit-btn,
+      #quickFeeModal,
+      body.sk-loading .isp-sk-text::before {
+        display: none !important;
+      }
+      .isp-text-accent {
+        color: #3730a3 !important;
+      }
+      .admin-fee-accent {
+        color: #115e59 !important;
+      }
+    }
+  `;
+  document.head.appendChild(styleEl);
+
+  // === 3. SESUAIKAN LABEL KARTU PENGELUARAN & BUAT 2 KARTU BARU ===
+  const expenseLabelEl = expenseCard.querySelector('p:first-of-type');
+  const expenseNoteEl = expenseCard.querySelector('p:last-of-type');
+  if (expenseLabelEl) expenseLabelEl.textContent = 'Pengeluaran';
+  if (expenseNoteEl) {
+    expenseNoteEl.id = 'statExpenseNote';
+    expenseNoteEl.textContent = 'Perawatan, alat & lainnya';
+  }
+
+  const isAdminNow = typeof state !== 'undefined' && Boolean(state.isAdmin);
+
+  const ispCard = document.createElement('div');
+  ispCard.id = 'statIspCard';
+  ispCard.className = 'bg-white p-5 rounded-xl shadow-sm border border-slate-200 mt-stat-card';
+  ispCard.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <p class="text-xs text-slate-500 uppercase font-semibold">Tagihan ISP</p>
+      <button type="button" id="editIspBtn" class="admin-only ${isAdminNow ? '' : 'hidden'} no-print text-[11px] font-semibold px-2.5 py-0.5 rounded-md isp-edit-btn cursor-pointer" title="Ubah nominal tagihan ISP bulan ini">
+        Ubah
+      </button>
+    </div>
+    <p id="statIsp" class="text-2xl lg:text-3xl font-bold isp-text-accent mt-1 isp-sk-text" style="--isp-sk-w:66%;--isp-sk-h:28px">Rp 0</p>
+    <p id="statIspNote" class="text-xs text-slate-400 mt-1 isp-sk-text" style="--isp-sk-w:58%;--isp-sk-h:12px">Belum dicatat bulan ini</p>
+  `;
+
+  const adminFeeCard = document.createElement('div');
+  adminFeeCard.id = 'statAdminFeeCard';
+  adminFeeCard.className = 'bg-white p-5 rounded-xl shadow-sm border border-slate-200 mt-stat-card';
+  adminFeeCard.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <p class="text-xs text-slate-500 uppercase font-semibold">Biaya Admin</p>
+      <button type="button" id="editAdminFeeBtn" class="admin-only ${isAdminNow ? '' : 'hidden'} no-print text-[11px] font-semibold px-2.5 py-0.5 rounded-md admin-fee-edit-btn cursor-pointer" title="Ubah nominal biaya admin bulan ini">
+        Ubah
+      </button>
+    </div>
+    <p id="statAdminFee" class="text-2xl lg:text-3xl font-bold admin-fee-accent mt-1 isp-sk-text" style="--isp-sk-w:62%;--isp-sk-h:28px">Rp 0</p>
+    <p id="statAdminFeeNote" class="text-xs text-slate-400 mt-1 isp-sk-text" style="--isp-sk-w:56%;--isp-sk-h:12px">Belum dicatat bulan ini</p>
+  `;
+
+  const statIspEl = ispCard.querySelector('#statIsp');
+  const statIspNoteEl = ispCard.querySelector('#statIspNote');
+  const statAdminFeeEl = adminFeeCard.querySelector('#statAdminFee');
+  const statAdminFeeNoteEl = adminFeeCard.querySelector('#statAdminFeeNote');
+
+  // Sisipkan ke DOM; urutan akhir & jumlah kolom dikelola BAGIAN 2
+  statsSection.insertBefore(ispCard, unpaidCard);
+  statsSection.insertBefore(adminFeeCard, unpaidCard);
+
+  // === 4. MODAL UBAH NOMINAL TAGIHAN ISP / BIAYA ADMIN ===
+  const quickFeeModal = document.createElement('div');
+  quickFeeModal.id = 'quickFeeModal';
+  quickFeeModal.className = 'hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 no-print';
+  quickFeeModal.innerHTML = `
+    <form id="quickFeeForm" class="bg-white rounded-xl p-6 w-full max-w-sm space-y-4 shadow-xl border border-slate-200">
+      <div>
+        <h3 id="quickFeeTitle" class="text-lg font-bold text-slate-900">Ubah Nominal</h3>
+        <p id="quickFeeSubtitle" class="text-xs text-slate-500 mt-0.5">-</p>
+      </div>
+      <div id="quickFeeSelectWrap" class="hidden">
+        <label for="quickFeeRecordSelect" class="block text-xs font-semibold text-slate-600 mb-1">Pilih Catatan Bulan Ini</label>
+        <select id="quickFeeRecordSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></select>
+      </div>
+      <div>
+        <label for="quickFeeLabelInput" class="block text-xs font-semibold text-slate-600 mb-1">Keterangan</label>
+        <input type="text" id="quickFeeLabelInput" required maxlength="100" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label for="quickFeeAmountInput" class="block text-xs font-semibold text-slate-600 mb-1">Nominal (Rp)</label>
+        <input type="number" id="quickFeeAmountInput" min="0" step="1" required placeholder="Misal: 350000" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button type="button" id="quickFeeDeleteBtn" class="hidden text-xs font-semibold text-rose-600 hover:underline cursor-pointer">
+          Hapus Catatan
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" id="quickFeeCancelBtn" class="px-3 py-2 text-sm text-slate-600 cursor-pointer">Batal</button>
+          <button type="submit" id="quickFeeSaveBtn" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium cursor-pointer">Simpan</button>
+        </div>
+      </div>
+    </form>
+  `;
+  document.body.appendChild(quickFeeModal);
+
+  let activeCategory = CATEGORY_ISP;
+  let activeRecords = [];
+  let activeRecordId = '__new__';
+
+  const quickFeeForm = document.getElementById('quickFeeForm');
+  const quickFeeTitle = document.getElementById('quickFeeTitle');
+  const quickFeeSubtitle = document.getElementById('quickFeeSubtitle');
+  const quickFeeSelectWrap = document.getElementById('quickFeeSelectWrap');
+  const quickFeeRecordSelect = document.getElementById('quickFeeRecordSelect');
+  const quickFeeLabelInput = document.getElementById('quickFeeLabelInput');
+  const quickFeeAmountInput = document.getElementById('quickFeeAmountInput');
+  const quickFeeDeleteBtn = document.getElementById('quickFeeDeleteBtn');
+  const quickFeeSaveBtn = document.getElementById('quickFeeSaveBtn');
+
+  function getSelectedMonth() {
+    if (typeof state !== 'undefined' && state && /^\d{4}-\d{2}$/.test(state.selectedMonth || '')) {
+      return state.selectedMonth;
+    }
+    const picker = document.getElementById('monthPicker');
+    if (picker && /^\d{4}-\d{2}$/.test(picker.value || '')) {
+      return picker.value;
+    }
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function applySelectedRecordToForm(recordId) {
+    activeRecordId = recordId;
+    const month = getSelectedMonth();
+    if (recordId === '__new__') {
+      quickFeeLabelInput.value = `${activeCategory} ${month}`;
+      quickFeeAmountInput.value = '';
+      quickFeeDeleteBtn.classList.add('hidden');
+      return;
+    }
+    const found = activeRecords.find(r => r.id === recordId);
+    if (!found) return;
+    quickFeeLabelInput.value = found.title || `${activeCategory} ${month}`;
+    quickFeeAmountInput.value = found.amount ?? 0;
+    quickFeeDeleteBtn.classList.remove('hidden');
+  }
+
+  function openQuickFeeModal(category) {
+    if (typeof state === 'undefined' || !state.isAdmin) return;
+    if (document.body.classList.contains('le-editing')) return;
+
+    activeCategory = category;
+    const month = getSelectedMonth();
+    const allExpenses = Array.isArray(state.allExpenses) ? state.allExpenses : [];
+    const matcher = category === CATEGORY_ISP ? isIspExpense : isAdminFeeExpense;
+    activeRecords = allExpenses.filter(e => e.billing_month === month && matcher(e));
+
+    quickFeeTitle.textContent = `Ubah ${category}`;
+    quickFeeSubtitle.textContent = `Periode ${month} • Perubahan langsung tersimpan ke kas`;
+
+    quickFeeRecordSelect.textContent = '';
+    if (activeRecords.length > 1) {
+      activeRecords.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.textContent = `${r.title} (${formatRpLocal(r.amount)})`;
+        quickFeeRecordSelect.appendChild(opt);
+      });
+      const newOpt = document.createElement('option');
+      newOpt.value = '__new__';
+      newOpt.textContent = `+ Tambah ${category} baru`;
+      quickFeeRecordSelect.appendChild(newOpt);
+      quickFeeSelectWrap.classList.remove('hidden');
+      applySelectedRecordToForm(activeRecords[0].id);
+    } else if (activeRecords.length === 1) {
+      quickFeeSelectWrap.classList.add('hidden');
+      applySelectedRecordToForm(activeRecords[0].id);
+    } else {
+      quickFeeSelectWrap.classList.add('hidden');
+      applySelectedRecordToForm('__new__');
+    }
+
+    quickFeeModal.classList.remove('hidden');
+    setTimeout(() => {
+      quickFeeAmountInput.focus();
+      quickFeeAmountInput.select();
+    }, 60);
+  }
+
+  function closeQuickFeeModal() {
+    if (quickFeeModal.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    quickFeeModal.classList.add('hidden');
+    activeRecords = [];
+    activeRecordId = '__new__';
+  }
+
+  function syncQuickFeeAuth(isAdmin) {
+    ispCard.querySelector('#editIspBtn')?.classList.toggle('hidden', !isAdmin);
+    adminFeeCard.querySelector('#editAdminFeeBtn')?.classList.toggle('hidden', !isAdmin);
+    if (!isAdmin) {
+      closeQuickFeeModal();
+    }
+  }
+
+  if (typeof sb !== 'undefined' && sb.auth) {
+    sb.auth.getSession().then(({ data }) => {
+      syncQuickFeeAuth(Boolean(data && data.session));
+    });
+    sb.auth.onAuthStateChange((_event, session) => {
+      syncQuickFeeAuth(Boolean(session));
+    });
+  }
+
+  ispCard.querySelector('#editIspBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openQuickFeeModal(CATEGORY_ISP);
+  });
+  adminFeeCard.querySelector('#editAdminFeeBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openQuickFeeModal(CATEGORY_ADMIN);
+  });
+
+  quickFeeRecordSelect.addEventListener('change', (e) => {
+    applySelectedRecordToForm(e.target.value);
+  });
+  document.getElementById('quickFeeCancelBtn').addEventListener('click', closeQuickFeeModal);
+  quickFeeModal.addEventListener('click', (e) => {
+    if (e.target === quickFeeModal) closeQuickFeeModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !quickFeeModal.classList.contains('hidden')) {
+      closeQuickFeeModal();
+    }
+  });
+
+  quickFeeForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = quickFeeLabelInput.value.trim();
+    const amount = Math.round(Number(quickFeeAmountInput.value));
+    if (!title) return alert('Keterangan wajib diisi.');
+    if (!Number.isFinite(amount) || amount < 0) return alert('Nominal harus berupa angka 0 atau lebih.');
+
+    quickFeeSaveBtn.disabled = true;
+    quickFeeSaveBtn.textContent = 'Menyimpan...';
+    try {
+      const month = getSelectedMonth();
+      const { error } = activeRecordId === '__new__'
+        ? await sb.from('expenses').insert([{
+            category: activeCategory,
+            title,
+            amount,
+            billing_month: month
+          }])
+        : await sb.from('expenses')
+            .update({ title, amount })
+            .eq('id', activeRecordId);
+
+      if (error) throw error;
+      closeQuickFeeModal();
+      if (typeof showToast === 'function') {
+        showToast(`${activeCategory} berhasil diperbarui!`);
+      }
+      if (typeof loadData === 'function') await loadData();
+    } catch (err) {
+      alert('Gagal menyimpan: ' + err.message);
+    } finally {
+      quickFeeSaveBtn.disabled = false;
+      quickFeeSaveBtn.textContent = 'Simpan';
+    }
+  });
+
+  quickFeeDeleteBtn.addEventListener('click', async () => {
+    if (activeRecordId === '__new__') return;
+    if (!confirm(`Hapus catatan ${activeCategory} ini dari bulan ${getSelectedMonth()}?`)) return;
+
+    quickFeeDeleteBtn.disabled = true;
+    try {
+      const { error } = await sb.from('expenses').delete().eq('id', activeRecordId);
+      if (error) throw error;
+      closeQuickFeeModal();
+      if (typeof showToast === 'function') {
+        showToast(`Catatan ${activeCategory} dihapus`);
+      }
+      if (typeof loadData === 'function') await loadData();
+    } catch (err) {
+      alert('Gagal menghapus: ' + err.message);
+    } finally {
+      quickFeeDeleteBtn.disabled = false;
+    }
+  });
+
+  // === 5. ANIMASI ANGKA COUNT-UP RINGAN ===
+  const counterState = new WeakMap();
+
+  function setMoneyAnimated(el, value) {
+    if (!el) return;
+    const target = Number(value) || 0;
+    const targetText = formatRpLocal(target);
+    let st = counterState.get(el);
+    if (!st) {
+      st = { current: 0, target: 0, rafId: null };
+      counterState.set(el, st);
+    }
+    if (st.rafId) {
+      cancelAnimationFrame(st.rafId);
+      st.rafId = null;
+    }
+
+    if (st.current === 0 && !st.rafId && el.textContent) {
+      const digits = String(el.textContent).replace(/[^\d]/g, '');
+      const parsed = digits ? Number(digits) : 0;
+      if (parsed > 0) {
+        st.current = /[-\u2212]/.test(el.textContent) ? -parsed : parsed;
+      }
+    }
+
+    const from = st.current;
+    st.target = target;
+
+    if (
+      reducedMotionQuery.matches ||
+      document.body.classList.contains('sk-loading') ||
+      el.offsetParent === null ||
+      from === target
+    ) {
+      st.current = target;
+      el.textContent = targetText;
+      return;
+    }
+
+    const duration = 280;
+    const start = performance.now();
+
+    function step(now) {
+      const progress = Math.min(1, (now - start) / duration);
+      if (progress >= 1) {
+        st.current = target;
+        st.rafId = null;
+        el.textContent = targetText;
+        return;
+      }
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const val = Math.round(from + (target - from) * eased);
+      st.current = val;
+      el.textContent = formatRpLocal(val);
+      st.rafId = requestAnimationFrame(step);
+    }
+
+    st.rafId = requestAnimationFrame(step);
+  }
+
+  // === 6. HITUNG & RENDER KARTU + GRAFIK 4 BATANG ===
+  function applyIspSplit() {
+    const selectedMonth = getSelectedMonth();
+    const allPayments = (typeof state !== 'undefined' && Array.isArray(state.allPayments)) ? state.allPayments : [];
+    const allExpenses = (typeof state !== 'undefined' && Array.isArray(state.allExpenses)) ? state.allExpenses : [];
+
+    const monthExpenses = allExpenses.filter(e => e.billing_month === selectedMonth);
+    const ispExpenses = monthExpenses.filter(isIspExpense);
+    const adminExpenses = monthExpenses.filter(isAdminFeeExpense);
+    const otherExpenses = monthExpenses.filter(e => !isIspExpense(e) && !isAdminFeeExpense(e));
+
+    const ispTotal = ispExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    const adminTotal = adminExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    const otherTotal = otherExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+    setMoneyAnimated(statIspEl, ispTotal);
+    statIspNoteEl.textContent = ispExpenses.length > 0
+      ? (ispExpenses.length === 1 ? (ispExpenses[0].title || '1 transaksi tercatat') : `${ispExpenses.length} transaksi tercatat`)
+      : 'Belum dicatat bulan ini';
+
+    setMoneyAnimated(statAdminFeeEl, adminTotal);
+    statAdminFeeNoteEl.textContent = adminExpenses.length > 0
+      ? (adminExpenses.length === 1 ? (adminExpenses[0].title || '1 transaksi tercatat') : `${adminExpenses.length} transaksi tercatat`)
+      : 'Belum dicatat bulan ini';
+
+    expenseEl.textContent = formatRpLocal(otherTotal);
+    if (expenseNoteEl) {
+      expenseNoteEl.textContent = otherExpenses.length > 0
+        ? `${otherExpenses.length} item (alat, perawatan, dll.)`
+        : 'Perawatan, alat & lainnya';
+    }
+
+    try {
+      if (typeof cashflowChart !== 'undefined' && cashflowChart) {
+        const [yr, mo] = selectedMonth.split('-').map(Number);
+        const months = [];
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date(yr, (mo - 1) - i, 1);
+          months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+        }
+
+        const incomeSeries = months.map(key =>
+          allPayments.filter(p => p.billing_month === key).reduce((s, p) => s + (Number(p.amount) || 0), 0)
+        );
+        const ispSeries = months.map(key =>
+          allExpenses
+            .filter(e => e.billing_month === key && isIspExpense(e))
+            .reduce((s, e) => s + (Number(e.amount) || 0), 0)
+        );
+        const adminSeries = months.map(key =>
+          allExpenses
+            .filter(e => e.billing_month === key && isAdminFeeExpense(e))
+            .reduce((s, e) => s + (Number(e.amount) || 0), 0)
+        );
+        const otherSeries = months.map(key =>
+          allExpenses
+            .filter(e => e.billing_month === key && !isIspExpense(e) && !isAdminFeeExpense(e))
+            .reduce((s, e) => s + (Number(e.amount) || 0), 0)
+        );
+
+        const isDark = document.body.classList.contains('theme-dark');
+        const chartText = isDark ? '#cbd5e1' : '#64748b';
+        const chartGrid = isDark ? 'rgba(148, 163, 184, 0.15)' : 'rgba(15, 23, 42, 0.08)';
+
+        cashflowChart.data.datasets = [
+          { label: 'Pemasukan', data: incomeSeries, backgroundColor: '#10b981', borderRadius: 5 },
+          { label: 'Tagihan ISP', data: ispSeries, backgroundColor: '#6366f1', borderRadius: 5 },
+          { label: 'Biaya Admin', data: adminSeries, backgroundColor: '#14b8a6', borderRadius: 5 },
+          { label: 'Pengeluaran', data: otherSeries, backgroundColor: '#f43f5e', borderRadius: 5 }
+        ];
+
+        cashflowChart.options.scales = cashflowChart.options.scales || {};
+        cashflowChart.options.scales.x = cashflowChart.options.scales.x || {};
+        cashflowChart.options.scales.y = cashflowChart.options.scales.y || {};
+        cashflowChart.options.scales.x.ticks = { ...(cashflowChart.options.scales.x.ticks || {}), color: chartText };
+        cashflowChart.options.scales.y.ticks = {
+          ...(cashflowChart.options.scales.y.ticks || {}),
+          color: chartText,
+          callback: (val) => 'Rp ' + (val / 1000) + 'rb'
+        };
+        cashflowChart.options.scales.x.grid = { ...(cashflowChart.options.scales.x.grid || {}), color: chartGrid };
+        cashflowChart.options.scales.y.grid = { ...(cashflowChart.options.scales.y.grid || {}), color: chartGrid };
+        cashflowChart.options.plugins = cashflowChart.options.plugins || {};
+        cashflowChart.options.plugins.legend = {
+          position: 'bottom',
+          labels: { color: chartText }
+        };
+        cashflowChart.options.plugins.tooltip = {
+          callbacks: {
+            label: (ctx) => `${ctx.dataset.label}: ${formatRpLocal(ctx.parsed.y || 0)}`
+          }
+        };
+
+        cashflowChart.update('none');
+      }
+    } catch (_e) {}
+  }
+
+  if (typeof window.renderStatsAndChart === 'function') {
+    const origRenderStats = window.renderStatsAndChart;
+    window.renderStatsAndChart = function (...args) {
+      const result = origRenderStats.apply(this, args);
+      applyIspSplit();
+      return result;
+    };
+  }
+
+  // === 7. SINKRONKAN SELESAINYA SKELETON LOADING (OPSIONAL) ===
+  let wasLoading = document.body.classList.contains('sk-loading');
+  const bodyObserver = new MutationObserver(() => {
+    const isLoading = document.body.classList.contains('sk-loading');
+    if (isLoading) {
+      wasLoading = true;
+      return;
+    }
+    if (wasLoading && !isLoading) {
+      wasLoading = false;
+      [statIspEl, statIspNoteEl, statAdminFeeEl, statAdminFeeNoteEl].forEach(el => {
+        el?.classList.remove('isp-sk-text');
+      });
+      [statIspEl, statAdminFeeEl].forEach(el => {
+        const st = counterState.get(el);
+        if (st && st.target > 0) {
+          st.current = 0;
+          setMoneyAnimated(el, st.target);
+        }
+      });
+    }
+  });
+  bodyObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+  applyIspSplit();
+})();
+
+// =====================================================================
+// BAGIAN 2: LAYOUT EDITOR (6 KARTU, BLOK KUSTOM, PANAH MENU HP)
+// =====================================================================
 (function () {
   const CACHE_KEY = 'kas_wifi_layout_v1';
 
   const SECTION_KEYS = ['stats', 'chart', 'actions'];
-  const CARD_KEYS = ['collected', 'unpaid', 'expense', 'balance'];
+  const CARD_KEYS = ['isp', 'adminFee', 'unpaid', 'collected', 'expense', 'balance'];
   const NAV_KEYS = ['dashboard', 'members', 'expenses', 'info'];
   const BLOCK_TYPES = ['note', 'callout', 'list', 'contact'];
   const ACCENTS = ['blue', 'emerald', 'amber', 'rose', 'slate'];
@@ -16,8 +670,10 @@
   };
 
   const CARD_LABELS = {
-    collected: 'Terkumpul',
+    isp: 'Tagihan ISP',
+    adminFee: 'Biaya Admin',
     unpaid: 'Belum Bayar',
+    collected: 'Terkumpul',
     expense: 'Pengeluaran',
     balance: 'Saldo Kas'
   };
@@ -35,11 +691,12 @@
     statCards: [...CARD_KEYS],
     navOrder: [...NAV_KEYS],
     customBlocks: [],
-    statCols: 4,
+    statCols: 3,
     chartHeight: 420,
     sidebarPos: 'left',
     pageWidth: 'full',
-    actionsMovedToBottom: true
+    actionsMovedToBottom: true,
+    ispCardsAdded: true
   };
 
   let savedLayout = cloneLayout(DEFAULT_LAYOUT);
@@ -56,9 +713,6 @@
   const authBtn = document.getElementById('authBtn');
 
   const collectedEl = document.getElementById('statCollected');
-  const unpaidEl = document.getElementById('statUnpaid');
-  const expenseEl = document.getElementById('statExpense');
-  const balanceEl = document.getElementById('statBalance');
   const statsSection = collectedEl ? collectedEl.closest('section') : null;
   const actionsSection = document.getElementById('copyWaBtn')?.closest('section') || null;
   const chartCanvas = document.getElementById('cashflowChart');
@@ -73,12 +727,16 @@
     chart: chartSection
   };
 
-  const cardEls = {
-    collected: collectedEl?.parentElement || null,
-    unpaid: unpaidEl?.parentElement || null,
-    expense: expenseEl?.parentElement || null,
-    balance: balanceEl?.parentElement || null
-  };
+  function getCardEls() {
+    return {
+      isp: document.getElementById('statIspCard'),
+      adminFee: document.getElementById('statAdminFeeCard'),
+      unpaid: document.getElementById('statUnpaid')?.parentElement || null,
+      collected: document.getElementById('statCollected')?.parentElement || null,
+      expense: document.getElementById('statExpense')?.parentElement || null,
+      balance: document.getElementById('statBalance')?.parentElement || null
+    };
+  }
 
   const navEls = {};
   if (navEl) {
@@ -88,7 +746,7 @@
     });
   }
 
-  // === STYLE KHUSUS EDITOR & BLOK KUSTOM ===
+  // === STYLE KHUSUS EDITOR, GRID 6 KARTU, NAV PANAH & BLOK KUSTOM ===
   const styleEl = document.createElement('style');
   styleEl.id = 'layout-editor-styles';
   styleEl.textContent = `
@@ -102,20 +760,44 @@
       margin-left: auto;
       margin-right: auto;
     }
-    .le-cols-1 {
+
+    /* Grid Kartu Ringkasan Konsisten (1 / 2 / 3x2 / 6 Sejajar) */
+    #tab-dashboard > section.le-cols-1,
+    #tab-dashboard > section.le-cols-2,
+    #tab-dashboard > section.le-cols-3,
+    #tab-dashboard > section.le-cols-6 {
       grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
     }
     @media (min-width: 640px) {
-      .le-cols-2,
-      .le-cols-4 {
+      #tab-dashboard > section.le-cols-2,
+      #tab-dashboard > section.le-cols-3,
+      #tab-dashboard > section.le-cols-6 {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
       }
     }
-    @media (min-width: 1280px) {
-      .le-cols-4 {
-        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    @media (min-width: 1024px) {
+      #tab-dashboard > section.le-cols-3,
+      #tab-dashboard > section.le-cols-6 {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
       }
     }
+    @media (min-width: 1280px) {
+      #tab-dashboard > section.le-cols-6 {
+        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+        gap: 0.75rem !important;
+      }
+      #tab-dashboard > section.le-cols-6 > div {
+        padding: 0.95rem 0.85rem !important;
+      }
+      #tab-dashboard > section.le-cols-6 p[id^="stat"]:not(#statTarget):not(#statCount):not(#statIspNote):not(#statExpenseNote):not(#statAdminFeeNote) {
+        font-size: clamp(0.92rem, 1.08vw, 1.28rem) !important;
+        line-height: 1.25 !important;
+      }
+      #appShell.le-page-boxed #tab-dashboard > section.le-cols-6 p[id^="stat"]:not(#statTarget):not(#statCount):not(#statIspNote):not(#statExpenseNote):not(#statAdminFeeNote) {
+        font-size: 1rem !important;
+      }
+    }
+
     .le-hidden-block {
       display: none !important;
     }
@@ -128,6 +810,9 @@
       padding-top: 12px;
       padding-bottom: 120px;
     }
+    body.le-editing #appSidebar > div {
+      padding-bottom: 120px;
+    }
     body.le-editing .le-draggable-section {
       position: relative;
       outline: 2px dashed #3b82f6;
@@ -135,15 +820,63 @@
       cursor: grab;
       margin-top: 1.9rem !important;
     }
+    body.le-editing #tab-dashboard > section.le-cols-1,
+    body.le-editing #tab-dashboard > section.le-cols-2,
+    body.le-editing #tab-dashboard > section.le-cols-3,
+    body.le-editing #tab-dashboard > section.le-cols-6 {
+      row-gap: 1.9rem !important;
+      padding-top: 0.75rem !important;
+    }
     body.le-editing .le-draggable-card {
       position: relative;
       outline: 2px dashed #10b981;
       outline-offset: 2px;
       cursor: grab;
     }
-    body.le-editing .le-draggable-nav {
-      outline: 1.5px dashed rgba(96, 165, 250, 0.8);
+    body.le-editing .le-nav-row {
+      display: flex !important;
+      align-items: center !important;
+      gap: 6px !important;
+      width: 100% !important;
+      border-radius: 8px;
+      outline: 1.5px dashed rgba(96, 165, 250, 0.85);
+      outline-offset: 1px;
       cursor: grab;
+    }
+    /* Spesifisitas lebih tinggi dari motion.js agar panah ↑↓ tetap sejajar di samping */
+    body.le-editing #appSidebar nav .le-nav-row > button[data-tab] {
+      flex: 1 1 0% !important;
+      width: auto !important;
+      min-width: 0 !important;
+    }
+    .le-nav-ctrls {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding-right: 4px;
+      flex-shrink: 0;
+    }
+    .le-nav-arrow {
+      min-width: 28px;
+      min-height: 28px;
+      padding: 0 !important;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px !important;
+      font-weight: 700;
+      background: #1e293b !important;
+      color: #f8fafc !important;
+      border: 1px solid #475569 !important;
+      border-radius: 6px !important;
+      cursor: pointer;
+    }
+    .le-nav-arrow:hover:not(:disabled) {
+      background: #334155 !important;
+    }
+    .le-nav-arrow:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
     }
     body.le-editing .le-drop-target {
       outline: 3px solid #2563eb !important;
@@ -154,7 +887,7 @@
       cursor: grabbing !important;
     }
 
-    /* Pill Kontrol di Atas Blok */
+    /* Pill Kontrol di Atas Blok & Kartu */
     .le-ctrl-pill {
       position: absolute;
       top: -15px;
@@ -171,7 +904,7 @@
       font-weight: 600;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
       white-space: nowrap;
-      max-width: calc(100% - 16px);
+      max-width: calc(100% - 12px);
       overflow-x: auto;
     }
     .le-ctrl-pill.le-pill-card {
@@ -180,6 +913,11 @@
       background: #047857;
       font-size: 10px;
       padding: 1px 5px;
+    }
+    .le-cols-6 .le-ctrl-pill.le-pill-card {
+      gap: 2px;
+      font-size: 9.5px;
+      padding: 1px 4px;
     }
     .le-pill-btn {
       background: rgba(255, 255, 255, 0.14);
@@ -190,6 +928,7 @@
       font-size: 11px;
       line-height: 1.4;
       cursor: pointer;
+      flex-shrink: 0;
     }
     .le-pill-btn:hover {
       background: rgba(255, 255, 255, 0.28);
@@ -466,6 +1205,7 @@
       #layoutEditorToolbar,
       #leBlockModal,
       .le-ctrl-pill,
+      .le-nav-ctrls,
       #editLayoutBtn {
         display: none !important;
       }
@@ -547,25 +1287,32 @@
     const allowedSections = [...SECTION_KEYS, ...customBlocks.map(b => b.id)];
     let sections = sanitizeOrder(r.sections, allowedSections);
 
-    // Migrasi sekali: pindahkan Bagikan & Ekspor ke paling bawah untuk layout lama
     if (!r.actionsMovedToBottom) {
       sections = sections.filter(k => k !== 'actions');
       sections.push('actions');
     }
+
+    const statCards = r.ispCardsAdded
+      ? sanitizeOrder(r.statCards, CARD_KEYS)
+      : [...CARD_KEYS];
+
+    const rawCols = Number(r.statCols);
+    const statCols = [1, 2, 3, 6].includes(rawCols) ? rawCols : 3;
 
     return {
       sections,
       hiddenSections: Array.isArray(r.hiddenSections)
         ? r.hiddenSections.filter(k => allowedSections.includes(k))
         : [],
-      statCards: sanitizeOrder(r.statCards, CARD_KEYS),
+      statCards,
       navOrder: sanitizeOrder(r.navOrder, NAV_KEYS),
       customBlocks,
-      statCols: [1, 2, 4].includes(Number(r.statCols)) ? Number(r.statCols) : 4,
+      statCols,
       chartHeight: [260, 420, 560].includes(Number(r.chartHeight)) ? Number(r.chartHeight) : 420,
       sidebarPos: r.sidebarPos === 'right' ? 'right' : 'left',
       pageWidth: r.pageWidth === 'boxed' ? 'boxed' : 'full',
-      actionsMovedToBottom: true
+      actionsMovedToBottom: true,
+      ispCardsAdded: true
     };
   }
 
@@ -589,6 +1336,18 @@
     return arr;
   }
 
+  function moveVisibleKey(list, visibleList, key, dir) {
+    const vIdx = visibleList.indexOf(key);
+    const targetKey = visibleList[vIdx + dir];
+    if (vIdx === -1 || !targetKey) return [...list];
+    const arr = [...list];
+    const a = arr.indexOf(key);
+    const b = arr.indexOf(targetKey);
+    if (a === -1 || b === -1) return arr;
+    [arr[a], arr[b]] = [arr[b], arr[a]];
+    return arr;
+  }
+
   function reorderDOM(container, map, order) {
     if (!container) return;
     order.forEach(key => {
@@ -600,8 +1359,7 @@
     if (SECTION_LABELS[key]) return SECTION_LABELS[key];
     const block = layout.customBlocks.find(b => b.id === key);
     if (!block) return 'Blok';
-    const short = block.title.length > 22 ? block.title.slice(0, 22) + '…' : block.title;
-    return short;
+    return block.title.length > 22 ? block.title.slice(0, 22) + '…' : block.title;
   }
 
   // === RENDER BLOK KUSTOM AMAN (TANPA RAW HTML) ===
@@ -617,7 +1375,6 @@
     }
     inner.textContent = '';
 
-    // Header blok
     const header = document.createElement('div');
     header.className = 'le-cb-header';
 
@@ -643,7 +1400,6 @@
     }
     inner.appendChild(header);
 
-    // Isi blok
     if (block.content.trim()) {
       if (block.type === 'list') {
         const ul = document.createElement('ul');
@@ -666,7 +1422,6 @@
       }
     }
 
-    // Tombol tautan opsional
     if (block.linkUrl) {
       const wrap = document.createElement('div');
       wrap.className = 'le-cb-action-wrap';
@@ -687,7 +1442,6 @@
   function syncCustomBlocksDOM(layout) {
     const activeIds = new Set(layout.customBlocks.map(b => b.id));
 
-    // Hapus elemen blok kustom yang sudah dihapus dari konfigurasi
     Object.keys(sectionEls).forEach(key => {
       if (key.startsWith('custom_') && !activeIds.has(key)) {
         sectionEls[key]?.remove();
@@ -695,7 +1449,6 @@
       }
     });
 
-    // Buat atau perbarui setiap blok kustom
     layout.customBlocks.forEach(block => {
       let el = sectionEls[block.id];
       if (!el) {
@@ -711,12 +1464,14 @@
   function applyLayout(raw) {
     const l = sanitizeLayout(raw);
 
+    if (editMode) clearEditOverlays();
+
     syncCustomBlocksDOM(l);
 
     appShell.classList.toggle('le-sidebar-right', l.sidebarPos === 'right');
     appShell.classList.toggle('le-page-boxed', l.pageWidth === 'boxed');
 
-    statsSection.classList.remove('le-cols-1', 'le-cols-2', 'le-cols-4');
+    statsSection.classList.remove('le-cols-1', 'le-cols-2', 'le-cols-3', 'le-cols-4', 'le-cols-6');
     statsSection.classList.add(`le-cols-${l.statCols}`);
 
     if (chartWrapper) {
@@ -724,7 +1479,7 @@
     }
 
     reorderDOM(dashboardTab, sectionEls, l.sections);
-    reorderDOM(statsSection, cardEls, l.statCards);
+    reorderDOM(statsSection, getCardEls(), l.statCards);
     if (navEl) reorderDOM(navEl, navEls, l.navOrder);
 
     l.sections.forEach(key => {
@@ -740,8 +1495,18 @@
   // === DRAG & DROP + PILL KONTROL ===
   function clearEditOverlays() {
     document.querySelectorAll('.le-ctrl-pill').forEach(el => el.remove());
-    document.querySelectorAll('.le-draggable-section, .le-draggable-card, .le-draggable-nav').forEach(el => {
-      el.classList.remove('le-draggable-section', 'le-draggable-card', 'le-draggable-nav', 'le-drop-target', 'le-is-dragging');
+
+    document.querySelectorAll('.le-nav-row').forEach(row => {
+      const navBtn = row.querySelector('button[data-tab]');
+      if (navBtn && row.parentElement) {
+        navBtn.classList.remove('le-drop-target', 'le-is-dragging');
+        row.parentElement.insertBefore(navBtn, row);
+      }
+      row.remove();
+    });
+
+    document.querySelectorAll('.le-draggable-section, .le-draggable-card, .le-drop-target, .le-is-dragging').forEach(el => {
+      el.classList.remove('le-draggable-section', 'le-draggable-card', 'le-drop-target', 'le-is-dragging');
       el.draggable = false;
     });
   }
@@ -751,7 +1516,7 @@
     el.dataset.leBound = '1';
 
     el.addEventListener('dragstart', (e) => {
-      if (!editMode || e.target.closest?.('.le-ctrl-pill')) {
+      if (!editMode || e.target.closest?.('.le-ctrl-pill, .le-nav-ctrls')) {
         e.preventDefault();
         return;
       }
@@ -818,10 +1583,27 @@
     return b;
   }
 
+  function makeNavArrowBtn(label, title, disabled, onClick) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.draggable = false;
+    b.className = 'le-nav-arrow';
+    b.textContent = label;
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.disabled = disabled;
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (!disabled) onClick();
+    });
+    return b;
+  }
+
   function renderEditOverlays() {
     clearEditOverlays();
 
-    // Kontrol Blok Utama + Blok Kustom
+    // 1) Kontrol Blok Utama + Blok Kustom
     draftLayout.sections.forEach((key, idx) => {
       const el = sectionEls[key];
       if (!el) return;
@@ -883,10 +1665,11 @@
       el.appendChild(pill);
     });
 
-    // Kontrol 4 Kartu Statistik
-    draftLayout.statCards.forEach((key, idx) => {
+    // 2) Kontrol Semua 6 Kartu Statistik
+    const cardEls = getCardEls();
+    const visibleCards = draftLayout.statCards.filter(k => Boolean(cardEls[k]));
+    visibleCards.forEach((key, idx) => {
       const el = cardEls[key];
-      if (!el) return;
       el.classList.add('le-draggable-card');
       el.draggable = true;
       bindDragHandlers(el, 'statCards', key);
@@ -894,18 +1677,18 @@
       const pill = document.createElement('div');
       pill.className = 'le-ctrl-pill le-pill-card';
       const labelSpan = document.createElement('span');
-      labelSpan.textContent = `⠿ ${CARD_LABELS[key]}`;
+      labelSpan.textContent = `⠿ ${CARD_LABELS[key] || key}`;
       pill.appendChild(labelSpan);
 
       if (idx > 0) {
-        pill.appendChild(makePillBtn('←', 'Geser kiri', () => {
-          draftLayout.statCards = moveKey(draftLayout.statCards, key, -1);
+        pill.appendChild(makePillBtn('←', 'Geser kiri / sebelumnya', () => {
+          draftLayout.statCards = moveVisibleKey(draftLayout.statCards, visibleCards, key, -1);
           applyLayout(draftLayout);
         }));
       }
-      if (idx < draftLayout.statCards.length - 1) {
-        pill.appendChild(makePillBtn('→', 'Geser kanan', () => {
-          draftLayout.statCards = moveKey(draftLayout.statCards, key, 1);
+      if (idx < visibleCards.length - 1) {
+        pill.appendChild(makePillBtn('→', 'Geser kanan / berikutnya', () => {
+          draftLayout.statCards = moveVisibleKey(draftLayout.statCards, visibleCards, key, 1);
           applyLayout(draftLayout);
         }));
       }
@@ -913,14 +1696,33 @@
       el.appendChild(pill);
     });
 
-    // Drag & Drop Menu Sidebar
-    NAV_KEYS.forEach(key => {
-      const btn = navEls[key];
-      if (!btn) return;
-      btn.classList.add('le-draggable-nav');
-      btn.draggable = true;
-      bindDragHandlers(btn, 'navOrder', key);
-    });
+    // 3) Drag & Drop + Tombol Panah (↑ / ↓) Menu Sidebar untuk HP & Desktop
+    if (navEl) {
+      const visibleNav = draftLayout.navOrder.filter(k => navEls[k] && !navEls[k].classList.contains('hidden'));
+      visibleNav.forEach((key, idx) => {
+        const btn = navEls[key];
+        const row = document.createElement('div');
+        row.className = 'le-nav-row';
+        row.draggable = true;
+        bindDragHandlers(row, 'navOrder', key);
+
+        btn.draggable = false;
+        navEl.insertBefore(row, btn);
+        row.appendChild(btn);
+
+        const ctrls = document.createElement('div');
+        ctrls.className = 'le-nav-ctrls';
+        ctrls.appendChild(makeNavArrowBtn('↑', 'Geser menu ke atas', idx === 0, () => {
+          draftLayout.navOrder = moveVisibleKey(draftLayout.navOrder, visibleNav, key, -1);
+          applyLayout(draftLayout);
+        }));
+        ctrls.appendChild(makeNavArrowBtn('↓', 'Geser menu ke bawah', idx === visibleNav.length - 1, () => {
+          draftLayout.navOrder = moveVisibleKey(draftLayout.navOrder, visibleNav, key, 1);
+          applyLayout(draftLayout);
+        }));
+        row.appendChild(ctrls);
+      });
+    }
   }
 
   // === BUAT TOMBOL, TOOLBAR, DAN MODAL BLOK KUSTOM ===
@@ -953,8 +1755,9 @@
     </label>
     <label>Kolom Kartu:
       <select id="leStatCols">
-        <option value="4">4 Sejajar</option>
-        <option value="2">2 × 2</option>
+        <option value="3">3 × 2</option>
+        <option value="2">2 × 3</option>
+        <option value="6">6 Sejajar</option>
         <option value="1">1 Kolom</option>
       </select>
     </label>
@@ -1099,7 +1902,7 @@
     syncToolbarControls();
     applyLayout(draftLayout);
     if (typeof showToast === 'function') {
-      showToast('Seret blok untuk menggeser, atau klik + Tambah Blok');
+      showToast('Geser blok/kartu, atau pakai panah ↑↓ untuk menu');
     }
   }
 
@@ -1126,6 +1929,11 @@
   document.getElementById('leBlockCancelBtn').addEventListener('click', closeBlockModal);
   blockModal.addEventListener('click', (e) => {
     if (e.target === blockModal) closeBlockModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !blockModal.classList.contains('le-bar-hidden')) {
+      closeBlockModal();
+    }
   });
 
   document.getElementById('leBlockForm').addEventListener('submit', (e) => {
@@ -1192,7 +2000,7 @@
     syncToolbarControls();
     applyLayout(draftLayout);
     if (typeof showToast === 'function') {
-      showToast('Posisi blok bawaan direset. Blok kustom tetap dipertahankan.');
+      showToast('Urutan 6 kartu, kolom & blok bawaan direset. Blok kustom dipertahankan.');
     }
   });
 
@@ -1254,19 +2062,18 @@
       if (!session && editMode) exitEditMode(true);
     });
 
-    sb.from('app_settings')
-      .select('layout_config')
-      .eq('id', 1)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (data && data.layout_config && Object.keys(data.layout_config).length > 0) {
-          savedLayout = sanitizeLayout(data.layout_config);
+    window.addEventListener('kas:settings-loaded', (e) => {
+      const data = e.detail;
+      if (data && data.layout_config && Object.keys(data.layout_config).length > 0) {
+        savedLayout = sanitizeLayout(data.layout_config);
+        try {
+          localStorage.setItem(CACHE_KEY, JSON.stringify(savedLayout));
+        } catch (_e) {}
+        if (!editMode) {
           draftLayout = cloneLayout(savedLayout);
           applyLayout(savedLayout);
-          try {
-            localStorage.setItem(CACHE_KEY, JSON.stringify(savedLayout));
-          } catch (_e) {}
         }
-      });
+      }
+    });
   }
 })();

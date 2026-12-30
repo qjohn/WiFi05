@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kuangan WiFi-05</title>
+  <title>Keuangan WiFi-05</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0f172a" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -12,7 +12,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
-  <link rel="stylesheet" href="css/style.css?v=3" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
   <div id="appShell" class="min-h-screen w-full flex flex-col lg:flex-row">
@@ -20,7 +20,7 @@
     <aside id="appSidebar" class="w-full lg:w-64 lg:min-h-screen bg-slate-900 text-slate-100 shrink-0 no-print">
       <div class="w-full lg:w-64 flex flex-col">
         <div class="p-4 lg:p-6 border-b border-slate-800">
-          <h1 id="appTitle" class="text-xl font-bold text-white leading-tight">Kuangan WiFi-05</h1>
+          <h1 id="appTitle" class="text-xl font-bold text-white leading-tight">Keuangan WiFi-05</h1>
           <p id="appSubtitle" class="text-xs text-slate-400 mt-1">Koneksi Terjaga, Keuangan Terbuka</p>
         </div>
 
@@ -50,15 +50,15 @@
             id="sidebarToggleBtn"
             type="button"
             aria-label="Tampilkan atau sembunyikan menu"
-            aria-expanded="true"
-            title="Sembunyikan menu"
+            aria-expanded="false"
+            title="Buka menu"
             class="relative z-40 cursor-pointer inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 active:bg-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
-          <p class="text-sm font-semibold text-slate-700 hidden sm:block">Kuangan WiFi-05</p>
+          <p id="topBarTitle" class="text-sm font-semibold text-slate-700 hidden sm:block">Keuangan WiFi-05</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 ml-auto">
@@ -458,11 +458,10 @@
   <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg opacity-0 translate-y-2 pointer-events-none transition-all duration-200 z-50 no-print"></div>
 
   <script src="js/config.js"></script>
-  <script src="js/app.js"></script>
-  <script src="js/theme.js?v=2"></script>
-  <script src="js/layout.js?v=4"></script>
-  <script src="js/isp-split.js?v=4"></script>
-  <script src="js/cache.js?v=1"></script>
+  <script src="js/app.js?v=2"></script>
+  <script src="js/theme.js?v=3"></script>
+  <script src="js/layout.js?v=7"></script>
+  <script src="js/cache.js?v=2"></script>
   <script src="js/motion.js?v=6"></script>
   <script>
     (function () {

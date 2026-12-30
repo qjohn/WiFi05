@@ -142,6 +142,8 @@
 
     document.body.classList.add('theme-active');
     document.body.classList.toggle('theme-dark', isDark);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', t.sidebar);
 
     // Sinkronkan warna teks & garis grafik Chart.js
     const chartText = isDark ? '#cbd5e1' : '#64748b';
@@ -154,11 +156,17 @@
     }
     try {
       if (typeof cashflowChart !== 'undefined' && cashflowChart) {
-        cashflowChart.options.scales.x.ticks.color = chartText;
-        cashflowChart.options.scales.y.ticks.color = chartText;
-        cashflowChart.options.scales.x.grid.color = chartGrid;
-        cashflowChart.options.scales.y.grid.color = chartGrid;
-        cashflowChart.options.plugins.legend.labels.color = chartText;
+        const opts = cashflowChart.options = cashflowChart.options || {};
+        opts.scales = opts.scales || {};
+        opts.scales.x = opts.scales.x || {};
+        opts.scales.y = opts.scales.y || {};
+        opts.scales.x.ticks = { ...(opts.scales.x.ticks || {}), color: chartText };
+        opts.scales.y.ticks = { ...(opts.scales.y.ticks || {}), color: chartText };
+        opts.scales.x.grid = { ...(opts.scales.x.grid || {}), color: chartGrid };
+        opts.scales.y.grid = { ...(opts.scales.y.grid || {}), color: chartGrid };
+        opts.plugins = opts.plugins || {};
+        opts.plugins.legend = opts.plugins.legend || {};
+        opts.plugins.legend.labels = { ...(opts.plugins.legend.labels || {}), color: chartText };
         cashflowChart.update('none');
       }
     } catch (_e) {}
@@ -200,23 +208,18 @@
   }
   syncThemeForm(currentTheme);
 
-  // Ambil tema terbaru dari Supabase
-  if (typeof sb !== 'undefined') {
-    sb.from('app_settings')
-      .select('theme_config')
-      .eq('id', 1)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (data && data.theme_config && Object.keys(data.theme_config).length > 0) {
-          const clean = sanitizeTheme(data.theme_config);
-          applyTheme(clean);
-          syncThemeForm(clean);
-          try {
-            localStorage.setItem(CACHE_KEY, JSON.stringify(clean));
-          } catch (_e) {}
-        }
-      });
-  }
+  // Pakai data app_settings yang sudah diambil app.js (hemat 1 request)
+  window.addEventListener('kas:settings-loaded', (e) => {
+    const data = e.detail;
+    if (data && data.theme_config && Object.keys(data.theme_config).length > 0) {
+      const clean = sanitizeTheme(data.theme_config);
+      applyTheme(clean);
+      syncThemeForm(clean);
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(clean));
+      } catch (_e) {}
+    }
+  });
 
   // Preset 1 Klik
   document.querySelectorAll('.preset-btn').forEach(btn => {

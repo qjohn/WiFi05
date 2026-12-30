@@ -167,6 +167,26 @@ body.theme-active.theme-dark .bg-amber-100 {
   color: #fcd34d !important;
 }
 
+body.theme-active.theme-dark .text-emerald-600 {
+  color: #34d399 !important;
+}
+
+body.theme-active.theme-dark .text-amber-600 {
+  color: #fbbf24 !important;
+}
+
+body.theme-active.theme-dark .text-rose-600 {
+  color: #fb7185 !important;
+}
+
+body.theme-active.theme-dark .text-blue-600 {
+  color: #60a5fa !important;
+}
+
+body.theme-active button.hover\:text-rose-600:hover {
+  color: #e11d48 !important;
+}
+
 body.theme-active.theme-dark #sidebarToggleBtn {
   background-color: var(--theme-input-bg) !important;
   color: var(--theme-text) !important;
@@ -205,9 +225,32 @@ body.theme-active.theme-dark #toast {
 
 @media print {
   body,
-  body.theme-active {
+  body.theme-active,
+  body.theme-active.theme-dark {
     background: #ffffff !important;
     color: #0f172a !important;
+    color-scheme: light !important;
+  }
+  body.theme-active header,
+  body.theme-active .bg-white,
+  body.theme-active .bg-slate-50,
+  body.theme-active span.bg-slate-100 {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+  }
+  body.theme-active .text-slate-900,
+  body.theme-active .text-slate-800,
+  body.theme-active .text-slate-700,
+  body.theme-active .text-slate-600,
+  body.theme-active .text-slate-500,
+  body.theme-active .text-slate-400 {
+    color: #0f172a !important;
+  }
+  body.theme-active .border-slate-200,
+  body.theme-active .border-slate-300,
+  body.theme-active .border-slate-100,
+  body.theme-active .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+    border-color: #cbd5e1 !important;
   }
   #appShell {
     display: block !important;

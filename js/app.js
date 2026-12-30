@@ -3,9 +3,16 @@ const sb = window.supabase.createClient(
   window.APP_CONFIG.supabaseAnonKey
 );
 
+function getLocalMonth() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+const toNum = (v) => Number(v) || 0;
+
 const state = {
   isAdmin: false,
-  selectedMonth: new Date().toISOString().slice(0, 7),
+  selectedMonth: getLocalMonth(),
   members: [],
   allPayments: [],
   allExpenses: [],
@@ -22,6 +29,7 @@ const state = {
 
 let cashflowChart = null;
 let toastTimer = null;
+let hasLoadedOnce = false;
 
 // === UTILITAS ===
 const formatRp = (num) => new Intl.NumberFormat('id-ID', {
@@ -69,11 +77,22 @@ async function loadData() {
     sb.from('app_settings').select('*').eq('id', 1).maybeSingle()
   ]);
 
+  const firstErr = mRes.error || pRes.error || eRes.error || sRes.error;
+  if (firstErr) {
+    console.error('Gagal memuat data:', firstErr);
+    if (hasLoadedOnce) showToast('Gagal memuat data terbaru. Periksa koneksi.');
+    throw firstErr;
+  }
+
   state.members = mRes.data || [];
   state.allPayments = pRes.data || [];
   state.allExpenses = eRes.data || [];
-  if (sRes.data) state.settings = sRes.data;
+  if (sRes.data) {
+    state.settings = sRes.data;
+    window.dispatchEvent(new CustomEvent('kas:settings-loaded', { detail: sRes.data }));
+  }
 
+  hasLoadedOnce = true;
   renderAll();
 }
 
@@ -89,6 +108,8 @@ function renderHeaderAndSettings() {
   const s = state.settings;
   document.title = s.group_name;
   document.getElementById('appTitle').textContent = s.group_name;
+  const topBarTitle = document.getElementById('topBarTitle');
+  if (topBarTitle) topBarTitle.textContent = s.group_name;
   document.getElementById('appSubtitle').textContent = `${s.isp_name} • Jatuh tempo tiap tanggal ${s.due_day}`;
 
   document.getElementById('infoGroupName').textContent = s.group_name;
@@ -107,11 +128,11 @@ function renderStatsAndChart() {
   const monthPayments = state.allPayments.filter(p => p.billing_month === state.selectedMonth);
   const monthExpenses = state.allExpenses.filter(e => e.billing_month === state.selectedMonth);
 
-  const totalTarget = activeMembers.reduce((sum, m) => sum + m.monthly_fee, 0);
-  const totalCollected = monthPayments.reduce((sum, p) => sum + p.amount, 0);
-  const totalMonthExp = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
-  const totalAllIn = state.allPayments.reduce((sum, p) => sum + p.amount, 0);
-  const totalAllOut = state.allExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const totalTarget = activeMembers.reduce((sum, m) => sum + toNum(m.monthly_fee), 0);
+  const totalCollected = monthPayments.reduce((sum, p) => sum + toNum(p.amount), 0);
+  const totalMonthExp = monthExpenses.reduce((sum, e) => sum + toNum(e.amount), 0);
+  const totalAllIn = state.allPayments.reduce((sum, p) => sum + toNum(p.amount), 0);
+  const totalAllOut = state.allExpenses.reduce((sum, e) => sum + toNum(e.amount), 0);
 
   const activePaidCount = activeMembers.filter(m =>
     monthPayments.some(p => p.member_id === m.id)
@@ -135,10 +156,10 @@ function renderStatsAndChart() {
   }
 
   const incomeSeries = months.map(m =>
-    state.allPayments.filter(p => p.billing_month === m.key).reduce((s, p) => s + p.amount, 0)
+    state.allPayments.filter(p => p.billing_month === m.key).reduce((s, p) => s + toNum(p.amount), 0)
   );
   const expenseSeries = months.map(m =>
-    state.allExpenses.filter(e => e.billing_month === m.key).reduce((s, e) => s + e.amount, 0)
+    state.allExpenses.filter(e => e.billing_month === m.key).reduce((s, e) => s + toNum(e.amount), 0)
   );
 
   const ctx = document.getElementById('cashflowChart').getContext('2d');
@@ -231,7 +252,7 @@ function renderMembersTable() {
 
 function renderExpensesList() {
   const monthExpenses = state.allExpenses.filter(e => e.billing_month === state.selectedMonth);
-  const total = monthExpenses.reduce((s, e) => s + e.amount, 0);
+  const total = monthExpenses.reduce((s, e) => s + toNum(e.amount), 0);
   document.getElementById('expenseMonthTotal').textContent = formatRp(total);
 
   const list = document.getElementById('expenseList');
@@ -308,8 +329,8 @@ async function cancelPayment(paymentId) {
 
   // Hapus file bukti di storage jika ada
   if (p?.proof_url && p.proof_url.includes('/bukti-bayar/')) {
-    const filePath = p.proof_url.split('/bukti-bayar/')[1];
-    if (filePath) await sb.storage.from('bukti-bayar').remove([decodeURIComponent(filePath)]);
+    const rawPath = p.proof_url.split('/bukti-bayar/')[1].split(/[?#]/)[0];
+    if (rawPath) await sb.storage.from('bukti-bayar').remove([decodeURIComponent(rawPath)]);
   }
 
   const { error } = await sb.from('payments').delete().eq('id', paymentId);
@@ -349,10 +370,17 @@ function copyWhatsAppRecap() {
     else unpaidList.push(`- ${m.name} (${formatRp(m.monthly_fee)})`);
   });
 
-  const collected = monthPayments.reduce((s, p) => s + p.amount, 0);
-  const expMonth = monthExpenses.reduce((s, e) => s + e.amount, 0);
-  const balance = state.allPayments.reduce((s, p) => s + p.amount, 0)
-    - state.allExpenses.reduce((s, e) => s + e.amount, 0);
+  const isIspExp = (e) => String(e?.category || '').trim().toLowerCase() === 'tagihan isp';
+  const isAdminExp = (e) => String(e?.category || '').trim().toLowerCase() === 'biaya admin';
+
+  const collected = monthPayments.reduce((s, p) => s + toNum(p.amount), 0);
+  const ispMonth = monthExpenses.filter(isIspExp).reduce((s, e) => s + toNum(e.amount), 0);
+  const adminMonth = monthExpenses.filter(isAdminExp).reduce((s, e) => s + toNum(e.amount), 0);
+  const otherExpMonth = monthExpenses
+    .filter(e => !isIspExp(e) && !isAdminExp(e))
+    .reduce((s, e) => s + toNum(e.amount), 0);
+  const balance = state.allPayments.reduce((s, p) => s + toNum(p.amount), 0)
+    - state.allExpenses.reduce((s, e) => s + toNum(e.amount), 0);
 
   const text = [
     `*REKAP ${state.settings.group_name.toUpperCase()}*`,
@@ -366,7 +394,9 @@ function copyWhatsAppRecap() {
     ``,
     `💰 *Ringkasan Kas:*`,
     `- Terkumpul Bulan Ini: ${formatRp(collected)}`,
-    `- Pengeluaran Bulan Ini: ${formatRp(expMonth)}`,
+    `- Tagihan ISP: ${formatRp(ispMonth)}`,
+    `- Biaya Admin: ${formatRp(adminMonth)}`,
+    `- Pengeluaran Lainnya: ${formatRp(otherExpMonth)}`,
     `- Total Saldo Kas: ${formatRp(balance)}`,
     ``,
     `Cek detail lengkap: ${window.location.href}`
@@ -395,21 +425,33 @@ function exportCsv() {
     ]);
   });
 
-  const csvContent = '\uFEFF' + rows.map(r =>
-    r.map(val => `"${String(val).replace(/"/g, '""')}"`).join(',')
-  ).join('\n');
+  const csvCell = (val) => {
+    let s = String(val ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+
+  const csvContent = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\n');
 
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
+  link.href = url;
   link.download = `laporan-wifi-${state.selectedMonth}.csv`;
+  document.body.appendChild(link);
   link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast('File CSV berhasil diunduh');
 }
 
 // === EVENT LISTENERS ===
 document.getElementById('monthPicker').value = state.selectedMonth;
 document.getElementById('monthPicker').addEventListener('change', (e) => {
+  if (!/^\d{4}-\d{2}$/.test(e.target.value || '')) {
+    e.target.value = state.selectedMonth;
+    return;
+  }
   state.selectedMonth = e.target.value;
   renderAll();
 });
@@ -497,10 +539,14 @@ document.getElementById('payForm').addEventListener('submit', async (e) => {
     let proofUrl = null;
 
     if (file) {
+      if (!file.type.startsWith('image/')) {
+        throw new Error('File bukti harus berupa gambar.');
+      }
       if (file.size > 3 * 1024 * 1024) {
         throw new Error('Ukuran gambar melebihi batas 3 MB.');
       }
-      const ext = file.name.split('.').pop().toLowerCase();
+      const rawExt = (file.name.split('.').pop() || '').toLowerCase();
+      const ext = /^[a-z0-9]{2,5}$/.test(rawExt) ? rawExt : 'jpg';
       const filePath = `${state.selectedMonth}/${memberId}_${Date.now()}.${ext}`;
       const { error: upErr } = await sb.storage.from('bukti-bayar').upload(filePath, file);
       if (upErr) throw upErr;
@@ -558,13 +604,35 @@ document.getElementById('settingsForm').addEventListener('submit', async (e) => 
   loadData();
 });
 
+// === TUTUP MODAL DENGAN ESC & KLIK AREA LUAR ===
+['loginModal', 'memberModal', 'payModal', 'expenseModal'].forEach(id => {
+  const modal = document.getElementById(id);
+  if (modal) {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal(id);
+    });
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  ['proofModal', 'loginModal', 'memberModal', 'payModal', 'expenseModal'].forEach(id => {
+    const modal = document.getElementById(id);
+    if (modal && !modal.classList.contains('hidden')) closeModal(id);
+  });
+});
+
 // === INISIALISASI ===
-sb.auth.onAuthStateChange((_event, session) => {
+sb.auth.onAuthStateChange((event, session) => {
   state.isAdmin = Boolean(session);
+  if (event === 'INITIAL_SESSION' || !hasLoadedOnce) {
+    updateAdminUI();
+    return;
+  }
   renderAll();
 });
 
 sb.auth.getSession().then(({ data }) => {
-  state.isAdmin = Boolean(data.session);
-  loadData();
+  state.isAdmin = Boolean(data?.session);
+  updateAdminUI();
+  loadData().catch(() => {});
 });
