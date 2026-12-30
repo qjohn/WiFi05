@@ -34,7 +34,7 @@
           <button data-tab="expenses" type="button" class="tab-btn whitespace-nowrap text-left px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer">
             Pengeluaran
           </button>
-          <button data-tab="info" type="button" class="tab-btn whitespace-nowrap text-left px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer">
+          <button data-tab="info" type="button" class="tab-btn admin-only hidden whitespace-nowrap text-left px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer">
             Info Bayar & Pengaturan
           </button>
         </nav>
@@ -460,8 +460,39 @@
   <script src="js/config.js"></script>
   <script src="js/app.js"></script>
   <script src="js/theme.js?v=1"></script>
-  <script src="js/layout.js?v=1"></script>
-  <script src="js/isp-split.js?v=1"></script>
-  <script src="js/motion.js?v=1"></script>
+  <script src="js/layout.js?v=3"></script>
+  <script src="js/isp-split.js?v=3"></script>
+  <script src="js/cache.js?v=1"></script>
+  <script src="js/motion.js?v=5"></script>
+  <script>
+    (function () {
+      const infoBtn = document.querySelector('button[data-tab="info"]');
+      const infoPanel = document.getElementById('tab-info');
+      const dashboardBtn = document.querySelector('button[data-tab="dashboard"]');
+
+      function syncInfoMenu(isAdmin) {
+        if (infoBtn) infoBtn.classList.toggle('hidden', !isAdmin);
+
+        if (!isAdmin && infoPanel) {
+          const isInfoVisible = !infoPanel.classList.contains('hidden');
+          infoPanel.classList.add('hidden');
+          if (isInfoVisible && dashboardBtn) {
+            dashboardBtn.click();
+          }
+        }
+      }
+
+      syncInfoMenu(typeof state !== 'undefined' && Boolean(state.isAdmin));
+
+      if (typeof sb !== 'undefined' && sb.auth) {
+        sb.auth.getSession().then(({ data }) => {
+          syncInfoMenu(Boolean(data && data.session));
+        });
+        sb.auth.onAuthStateChange((_event, session) => {
+          syncInfoMenu(Boolean(session));
+        });
+      }
+    })();
+  </script>
 </body>
 </html>

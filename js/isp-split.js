@@ -483,6 +483,14 @@
       st.rafId = null;
     }
 
+    if (st.current === 0 && !st.rafId && el.textContent) {
+      const digits = String(el.textContent).replace(/[^\d]/g, '');
+      const parsed = digits ? Number(digits) : 0;
+      if (parsed > 0) {
+        st.current = /[-\u2212]/.test(el.textContent) ? -parsed : parsed;
+      }
+    }
+
     const from = st.current;
     st.target = target;
 

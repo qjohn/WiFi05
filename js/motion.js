@@ -8,10 +8,147 @@
     ? window.matchMedia('(prefers-reduced-motion: reduce)')
     : { matches: false };
 
-  // === INJEKSI CSS ANIMASI (Mandiri, tidak tergantung cache style.css) ===
+  // === INJEKSI CSS FLOATING SIDEBAR & ANIMASI ===
   const styleEl = document.createElement('style');
   styleEl.id = 'motion-styles';
   styleEl.textContent = `
+    /* Latar Gelap (Backdrop) di Belakang Menu Melayang */
+    #mtSidebarBackdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 42;
+      background: rgba(15, 23, 42, 0.42);
+      backdrop-filter: blur(2px);
+      -webkit-backdrop-filter: blur(2px);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.26s ease, visibility 0s linear 0.26s;
+    }
+    #mtSidebarBackdrop.mt-backdrop-open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transition: opacity 0.26s ease, visibility 0s linear 0s;
+    }
+
+    /* Panel Menu Samping Melayang (Desktop & Mobile) */
+    #appSidebar {
+      position: fixed !important;
+      top: 0 !important;
+      bottom: 0 !important;
+      left: 0 !important;
+      right: auto !important;
+      z-index: 45 !important;
+      display: block !important;
+      width: min(17rem, 84vw) !important;
+      max-width: 17rem !important;
+      min-width: 0 !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+      overflow-x: hidden !important;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      border-bottom: none;
+      border-right: 1px solid rgba(148, 163, 184, 0.22);
+      transform: translateX(-100%);
+      visibility: hidden;
+      pointer-events: none;
+      box-shadow: none;
+      will-change: transform;
+      transition:
+        transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.3s ease,
+        visibility 0s linear 0.3s;
+    }
+    #appSidebar > div:not(.hidden) {
+      position: relative;
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
+      width: 100% !important;
+      min-height: 100%;
+      padding-top: 1rem;
+    }
+
+    /* Paksa daftar menu selalu vertikal di HP maupun desktop */
+    #appSidebar nav:not(.hidden) {
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
+      gap: 0.375rem !important;
+      width: 100% !important;
+      overflow-x: visible !important;
+      overflow-y: visible !important;
+      white-space: normal !important;
+    }
+    #appSidebar nav > * {
+      margin: 0 !important;
+    }
+    #appSidebar nav button[data-tab]:not(.hidden),
+    #appSidebar nav > button:not(.hidden),
+    #appSidebar nav > a:not(.hidden) {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: flex-start !important;
+      width: 100% !important;
+      text-align: left !important;
+      white-space: normal !important;
+      flex-shrink: 0 !important;
+    }
+    #appSidebar.mt-sidebar-open {
+      transform: translateX(0);
+      visibility: visible;
+      pointer-events: auto;
+      box-shadow: 12px 0 36px rgba(15, 23, 42, 0.24);
+      transition:
+        transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.3s ease,
+        visibility 0s linear 0s;
+    }
+    body.theme-dark #appSidebar.mt-sidebar-open {
+      box-shadow: 12px 0 40px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Otomatis Mengikuti Opsi Menu di Kanan dari layout.js */
+    #appShell.le-sidebar-right #appSidebar {
+      left: auto !important;
+      right: 0 !important;
+      border-right: none;
+      border-left: 1px solid rgba(148, 163, 184, 0.22);
+      transform: translateX(100%);
+    }
+    #appShell.le-sidebar-right #appSidebar.mt-sidebar-open {
+      transform: translateX(0);
+      box-shadow: -12px 0 36px rgba(15, 23, 42, 0.24);
+    }
+    body.theme-dark #appShell.le-sidebar-right #appSidebar.mt-sidebar-open {
+      box-shadow: -12px 0 40px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Tombol Tutup (×) di Dalam Panel Menu */
+    #mtSidebarCloseBtn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 2;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(148, 163, 184, 0.14);
+      color: inherit;
+      font-size: 18px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    #mtSidebarCloseBtn:hover {
+      background: rgba(148, 163, 184, 0.28);
+    }
+
     /* Tombol Menu & Efek Ripple */
     #sidebarToggleBtn {
       position: relative;
@@ -97,89 +234,14 @@
     #sidebarToggleBtn:not(.mt-is-open):hover .mt-burger {
       transform: scale(1.08);
     }
-
-    @media (min-width: 1024px) {
-      #sidebarToggleBtn.mt-is-open:hover .mt-burger {
-        transform: translateX(-2px);
-      }
-      #appShell.le-sidebar-right #sidebarToggleBtn.mt-is-open .mt-burger {
-        transform: rotate(180deg);
-      }
-      #appShell.le-sidebar-right #sidebarToggleBtn.mt-is-open:hover .mt-burger {
-        transform: rotate(180deg) translateX(-2px);
-      }
-
-      /* Animasi Panel Samping Desktop */
-      #appSidebar {
-        width: 16rem;
-        min-width: 0;
-        overflow: hidden;
-        transition:
-          width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-          opacity 0.24s ease,
-          visibility 0s linear 0s;
-      }
-      #appSidebar > div {
-        width: 16rem;
-        transition:
-          transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-          opacity 0.22s ease;
-      }
-      #appSidebar.mt-sidebar-collapsed {
-        width: 0 !important;
-        opacity: 0;
-        visibility: hidden;
-        pointer-events: none;
-        transition:
-          width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-          opacity 0.22s ease,
-          visibility 0s linear 0.34s;
-      }
-      #appSidebar.mt-sidebar-collapsed > div {
-        transform: translateX(-28px);
-        opacity: 0;
-      }
-      #appShell.le-sidebar-right #appSidebar.mt-sidebar-collapsed > div {
-        transform: translateX(28px);
-      }
+    #sidebarToggleBtn.mt-is-open:hover .mt-burger {
+      transform: translateX(-2px);
     }
-
-    @media (max-width: 1023px) {
-      #sidebarToggleBtn.mt-is-open .mt-burger {
-        transform: rotate(90deg);
-      }
-      #sidebarToggleBtn.mt-is-open:hover .mt-burger {
-        transform: rotate(90deg) translateX(-2px);
-      }
-
-      /* Animasi Menu Atas Mobile */
-      #appSidebar {
-        max-height: var(--mt-mobile-h, 520px);
-        overflow: hidden;
-        transition:
-          max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-          opacity 0.22s ease,
-          visibility 0s linear 0s;
-      }
-      #appSidebar > div {
-        transition:
-          transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-          opacity 0.2s ease;
-      }
-      #appSidebar.mt-sidebar-collapsed {
-        max-height: 0 !important;
-        opacity: 0;
-        visibility: hidden;
-        pointer-events: none;
-        transition:
-          max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-          opacity 0.2s ease,
-          visibility 0s linear 0.32s;
-      }
-      #appSidebar.mt-sidebar-collapsed > div {
-        transform: translateY(-12px);
-        opacity: 0;
-      }
+    #appShell.le-sidebar-right #sidebarToggleBtn.mt-is-open .mt-burger {
+      transform: rotate(180deg);
+    }
+    #appShell.le-sidebar-right #sidebarToggleBtn.mt-is-open:hover .mt-burger {
+      transform: rotate(180deg) translateX(-2px);
     }
 
     /* Angka Stabil Saat Berhitung (Count-Up) */
@@ -294,8 +356,14 @@
       transform: scale(0.96);
     }
 
-    /* Bersihkan Hover Saat Mencetak PDF */
+    /* Bersihkan Saat Mencetak PDF */
     @media print {
+      #appSidebar,
+      #mtSidebarBackdrop,
+      #mtSidebarCloseBtn,
+      #sidebarToggleBtn {
+        display: none !important;
+      }
       .mt-stat-card,
       .mt-panel-lift,
       .le-custom-block {
@@ -308,7 +376,7 @@
     /* Hormati Preferensi Kurangi Gerakan Perangkat */
     @media (prefers-reduced-motion: reduce) {
       #appSidebar,
-      #appSidebar > div,
+      #mtSidebarBackdrop,
       .mt-burger,
       .mt-bar,
       #sidebarToggleBtn,
@@ -337,7 +405,7 @@
   `;
   document.head.appendChild(styleEl);
 
-  // === 1. TOGGLE MENU & IKON MORPHING ===
+  // === 1. FLOATING DRAWER, BACKDROP & IKON MORPHING ===
   toggleBtn.innerHTML = `
     <span class="mt-burger" aria-hidden="true">
       <span class="mt-bar mt-bar-top"></span>
@@ -346,18 +414,39 @@
     </span>
   `;
 
-  sidebar.classList.remove('hidden');
+  sidebar.classList.remove('hidden', 'mt-sidebar-collapsed');
   sidebar.style.display = '';
 
-  let sidebarHidden = false;
-  let resizeTimer = null;
+  const backdrop = document.createElement('div');
+  backdrop.id = 'mtSidebarBackdrop';
+  backdrop.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(backdrop);
 
-  function syncButtonState() {
-    const isOpen = !sidebarHidden;
-    toggleBtn.classList.toggle('mt-is-open', isOpen);
-    toggleBtn.setAttribute('aria-expanded', String(isOpen));
-    toggleBtn.title = isOpen ? 'Sembunyikan menu' : 'Tampilkan menu';
-    sidebar.setAttribute('aria-hidden', String(sidebarHidden));
+  const closeBtn = document.createElement('button');
+  closeBtn.id = 'mtSidebarCloseBtn';
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('aria-label', 'Tutup menu');
+  closeBtn.title = 'Tutup menu';
+  closeBtn.textContent = '×';
+  sidebarInner.appendChild(closeBtn);
+
+  // Default tertutup agar halaman utama langsung penuh saat dibuka
+  let sidebarOpen = false;
+
+  function setSidebarOpen(nextOpen) {
+    sidebarOpen = Boolean(nextOpen);
+
+    if (!sidebarOpen && sidebar.contains(document.activeElement)) {
+      toggleBtn.focus();
+    }
+
+    sidebar.classList.toggle('mt-sidebar-open', sidebarOpen);
+    backdrop.classList.toggle('mt-backdrop-open', sidebarOpen);
+    toggleBtn.classList.toggle('mt-is-open', sidebarOpen);
+
+    toggleBtn.setAttribute('aria-expanded', String(sidebarOpen));
+    toggleBtn.title = sidebarOpen ? 'Tutup menu' : 'Buka menu';
+    sidebar.setAttribute('aria-hidden', String(!sidebarOpen));
   }
 
   function spawnRipple(e) {
@@ -375,39 +464,32 @@
     setTimeout(() => ripple.remove(), 550);
   }
 
-  function notifyResize() {
-    window.dispatchEvent(new Event('resize'));
-  }
-
-  syncButtonState();
+  setSidebarOpen(false);
 
   toggleBtn.addEventListener('click', (e) => {
     spawnRipple(e);
-    sidebarHidden = !sidebarHidden;
-
-    if (window.innerWidth < 1024) {
-      const targetHeight = sidebarInner.scrollHeight || 320;
-      sidebar.style.setProperty('--mt-mobile-h', `${targetHeight}px`);
-      void sidebar.offsetHeight;
-    }
-
-    sidebar.classList.toggle('mt-sidebar-collapsed', sidebarHidden);
-    syncButtonState();
-
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(notifyResize, 380);
+    setSidebarOpen(!sidebarOpen);
   });
 
-  sidebar.addEventListener('transitionend', (e) => {
-    if (e.target !== sidebar) return;
-    if (e.propertyName === 'width' || e.propertyName === 'max-height') {
-      if (!sidebarHidden && window.innerWidth < 1024) {
-        sidebar.style.removeProperty('--mt-mobile-h');
+  backdrop.addEventListener('click', () => setSidebarOpen(false));
+  closeBtn.addEventListener('click', () => setSidebarOpen(false));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && sidebarOpen) {
+      setSidebarOpen(false);
+    }
+  });
+
+  // Tutup otomatis setelah memilih menu tab (nonaktif saat mode Atur Layout)
+  const navEl = sidebar.querySelector('nav');
+  if (navEl) {
+    navEl.addEventListener('click', (e) => {
+      if (!sidebarOpen || document.body.classList.contains('le-editing')) return;
+      if (e.target.closest('button[data-tab]')) {
+        setSidebarOpen(false);
       }
-      clearTimeout(resizeTimer);
-      notifyResize();
-    }
-  });
+    });
+  }
 
   // === 2. TANDAI KARTU UNTUK EFEK HOVER TERANGKAT ===
   const counterIds = [
@@ -434,7 +516,7 @@
     sec.classList.add('mt-panel-lift');
   });
 
-  // === 3. ANIMASI ANGKA COUNT-UP OTOMATIS ===
+  // === 3. ANIMASI ANGKA COUNT-UP OTOMATIS (Sigap: 280ms) ===
   const rpFormatter = new Intl.NumberFormat('id-ID', {
     style: 'currency',
     currency: 'IDR',
@@ -479,10 +561,9 @@
       return;
     }
 
-    const duration = 680;
+    const duration = 280;
     const start = performance.now();
 
-    // Tampilkan nilai awal langsung agar tidak sempat berkedip ke angka akhir
     writeText(el, st, formatRpLocal(from));
 
     function step(now) {
@@ -517,7 +598,7 @@
     };
     counterState.set(el, st);
 
-    if (initialVal !== null && initialVal !== 0) {
+    if (initialVal !== null && initialVal !== 0 && !window.__kasCacheRestored) {
       startCountUp(el, st, initialText, initialVal);
     } else {
       st.currentVal = initialVal ?? 0;
