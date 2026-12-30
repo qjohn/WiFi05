@@ -84,6 +84,24 @@
     poppins: '"Poppins", system-ui, sans-serif'
   };
 
+  const FONT_URLS = {
+    inter: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
+    jakarta: 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
+    poppins: 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap'
+  };
+
+  function ensureFontLoaded(fontKey) {
+    const url = FONT_URLS[fontKey];
+    if (!url) return;
+    const id = `gf-${fontKey}`;
+    if (document.getElementById(id)) return;
+    const link = document.createElement('link');
+    link.id = id;
+    link.rel = 'stylesheet';
+    link.href = url;
+    document.head.appendChild(link);
+  }
+
   const ALLOWED_RADIUS = ['4px', '12px', '20px'];
   const ALLOWED_SIZES = ['14px', '16px', '17px'];
   const HEX_RE = /^#[0-9a-fA-F]{6}$/;
@@ -138,6 +156,7 @@
     root.style.setProperty('--theme-input-bg', isDark ? '#0f172a' : '#ffffff');
     root.style.setProperty('--theme-radius', t.radius);
     root.style.setProperty('--theme-font', FONT_MAP[t.font]);
+    ensureFontLoaded(t.font);
     root.style.setProperty('--theme-font-size', t.fontSize);
 
     document.body.classList.add('theme-active');

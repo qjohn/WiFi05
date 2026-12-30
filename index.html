@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Keuangan WiFi-05</title>
   <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <meta name="theme-color" content="#0f172a" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
@@ -378,7 +378,7 @@
       <input type="hidden" id="memberId" />
       <input type="text" id="memberName" placeholder="Nama lengkap / nomor kamar" required class="w-full border rounded-lg px-3 py-2 text-sm" />
       <input type="text" id="memberPhone" placeholder="No. WhatsApp (opsional, misal 0812...)" class="w-full border rounded-lg px-3 py-2 text-sm" />
-      <input type="number" id="memberFee" placeholder="Iuran bulanan (Rp)" value="50000" required class="w-full border rounded-lg px-3 py-2 text-sm" />
+      <input type="number" id="memberFee" min="0" step="1" placeholder="Iuran bulanan (Rp)" value="50000" required class="w-full border rounded-lg px-3 py-2 text-sm" />
       <label id="memberActiveWrap" class="hidden items-center gap-2 text-sm text-slate-700">
         <input type="checkbox" id="memberActive" checked class="rounded" />
         Anggota masih aktif berlangganan
@@ -400,7 +400,7 @@
       <input type="hidden" id="payMemberId" />
       <div>
         <label class="block text-xs font-semibold text-slate-600 mb-1">Nominal Bayar (Rp)</label>
-        <input type="number" id="payAmount" required class="w-full border rounded-lg px-3 py-2 text-sm" />
+        <input type="number" id="payAmount" min="0" step="1" required class="w-full border rounded-lg px-3 py-2 text-sm" />
       </div>
       <div>
         <label class="block text-xs font-semibold text-slate-600 mb-1">Metode Pembayaran</label>
@@ -435,7 +435,7 @@
         <option value="Lainnya">Lainnya</option>
       </select>
       <input type="text" id="expenseTitle" placeholder="Keterangan (misal: Bayar tagihan Desember)" required class="w-full border rounded-lg px-3 py-2 text-sm" />
-      <input type="number" id="expenseAmount" placeholder="Nominal (Rp)" required class="w-full border rounded-lg px-3 py-2 text-sm" />
+      <input type="number" id="expenseAmount" min="0" step="1" placeholder="Nominal (Rp)" required class="w-full border rounded-lg px-3 py-2 text-sm" />
       <div class="flex justify-end gap-2">
         <button type="button" onclick="closeModal('expenseModal')" class="px-3 py-2 text-sm text-slate-600">Batal</button>
         <button type="submit" class="bg-rose-600 text-white px-4 py-2 rounded-lg text-sm">Simpan</button>
@@ -458,40 +458,10 @@
   <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg opacity-0 translate-y-2 pointer-events-none transition-all duration-200 z-50 no-print"></div>
 
   <script src="js/config.js"></script>
-  <script src="js/app.js?v=2"></script>
-  <script src="js/theme.js?v=3"></script>
-  <script src="js/layout.js?v=7"></script>
+  <script src="js/app.js?v=4"></script>
+  <script src="js/theme.js?v=4"></script>
+  <script src="js/layout.js?v=8"></script>
   <script src="js/cache.js?v=2"></script>
   <script src="js/motion.js?v=6"></script>
-  <script>
-    (function () {
-      const infoBtn = document.querySelector('button[data-tab="info"]');
-      const infoPanel = document.getElementById('tab-info');
-      const dashboardBtn = document.querySelector('button[data-tab="dashboard"]');
-
-      function syncInfoMenu(isAdmin) {
-        if (infoBtn) infoBtn.classList.toggle('hidden', !isAdmin);
-
-        if (!isAdmin && infoPanel) {
-          const isInfoVisible = !infoPanel.classList.contains('hidden');
-          infoPanel.classList.add('hidden');
-          if (isInfoVisible && dashboardBtn) {
-            dashboardBtn.click();
-          }
-        }
-      }
-
-      syncInfoMenu(typeof state !== 'undefined' && Boolean(state.isAdmin));
-
-      if (typeof sb !== 'undefined' && sb.auth) {
-        sb.auth.getSession().then(({ data }) => {
-          syncInfoMenu(Boolean(data && data.session));
-        });
-        sb.auth.onAuthStateChange((_event, session) => {
-          syncInfoMenu(Boolean(session));
-        });
-      }
-    })();
-  </script>
 </body>
 </html>

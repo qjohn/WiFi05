@@ -9,6 +9,8 @@ function getLocalMonth() {
 }
 
 const toNum = (v) => Number(v) || 0;
+const isIspExp = (e) => String(e?.category || '').trim().toLowerCase() === 'tagihan isp';
+const isAdminExp = (e) => String(e?.category || '').trim().toLowerCase() === 'biaya admin';
 
 const state = {
   isAdmin: false,
@@ -66,6 +68,14 @@ function updateAdminUI() {
       el.classList.toggle('hidden', !state.isAdmin);
     }
   });
+
+  if (!state.isAdmin) {
+    const infoPanel = document.getElementById('tab-info');
+    if (infoPanel && !infoPanel.classList.contains('hidden')) {
+      infoPanel.classList.add('hidden');
+      document.querySelector('button[data-tab="dashboard"]')?.click();
+    }
+  }
 }
 
 // === AMBIL & RENDER DATA ===
@@ -130,7 +140,9 @@ function renderStatsAndChart() {
 
   const totalTarget = activeMembers.reduce((sum, m) => sum + toNum(m.monthly_fee), 0);
   const totalCollected = monthPayments.reduce((sum, p) => sum + toNum(p.amount), 0);
-  const totalMonthExp = monthExpenses.reduce((sum, e) => sum + toNum(e.amount), 0);
+  const otherMonthExp = monthExpenses
+    .filter(e => !isIspExp(e) && !isAdminExp(e))
+    .reduce((sum, e) => sum + toNum(e.amount), 0);
   const totalAllIn = state.allPayments.reduce((sum, p) => sum + toNum(p.amount), 0);
   const totalAllOut = state.allExpenses.reduce((sum, e) => sum + toNum(e.amount), 0);
 
@@ -142,49 +154,84 @@ function renderStatsAndChart() {
   document.getElementById('statTarget').textContent = `Target: ${formatRp(totalTarget)}`;
   document.getElementById('statUnpaid').textContent = formatRp(Math.max(0, totalTarget - totalCollected));
   document.getElementById('statCount').textContent = `${activePaidCount} dari ${activeMembers.length} anggota aktif lunas`;
-  document.getElementById('statExpense').textContent = formatRp(totalMonthExp);
+  document.getElementById('statExpense').textContent = formatRp(otherMonthExp);
   document.getElementById('statBalance').textContent = formatRp(totalAllIn - totalAllOut);
 
-  // Hitung 6 bulan terakhir berdasarkan bulan terpilih
+  // Hitung 6 bulan terakhir dalam satu lintasan
   const [yr, mo] = state.selectedMonth.split('-').map(Number);
   const months = [];
+  const bucket = {};
   for (let i = 5; i >= 0; i--) {
     const d = new Date(yr, (mo - 1) - i, 1);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const label = d.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' });
     months.push({ key, label });
+    bucket[key] = { income: 0, isp: 0, admin: 0, other: 0 };
   }
 
-  const incomeSeries = months.map(m =>
-    state.allPayments.filter(p => p.billing_month === m.key).reduce((s, p) => s + toNum(p.amount), 0)
-  );
-  const expenseSeries = months.map(m =>
-    state.allExpenses.filter(e => e.billing_month === m.key).reduce((s, e) => s + toNum(e.amount), 0)
-  );
+  state.allPayments.forEach(p => {
+    if (bucket[p.billing_month]) bucket[p.billing_month].income += toNum(p.amount);
+  });
+  state.allExpenses.forEach(e => {
+    const b = bucket[e.billing_month];
+    if (!b) return;
+    if (isIspExp(e)) b.isp += toNum(e.amount);
+    else if (isAdminExp(e)) b.admin += toNum(e.amount);
+    else b.other += toNum(e.amount);
+  });
 
-  const ctx = document.getElementById('cashflowChart').getContext('2d');
-  if (cashflowChart) cashflowChart.destroy();
-  cashflowChart = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: months.map(m => m.label),
-      datasets: [
-        { label: 'Pemasukan', data: incomeSeries, backgroundColor: '#10b981', borderRadius: 6 },
-        { label: 'Pengeluaran', data: expenseSeries, backgroundColor: '#f43f5e', borderRadius: 6 }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { position: 'bottom' } },
-      scales: {
-        y: {
-          beginAtZero: true,
-          ticks: { callback: (val) => 'Rp ' + (val / 1000) + 'rb' }
+  const canvas = document.getElementById('cashflowChart');
+  if (!canvas) return;
+
+  const isDark = document.body.classList.contains('theme-dark');
+  const chartText = isDark ? '#cbd5e1' : '#64748b';
+  const chartGrid = isDark ? 'rgba(148, 163, 184, 0.15)' : 'rgba(15, 23, 42, 0.08)';
+  const labels = months.map(m => m.label);
+  const datasets = [
+    { label: 'Pemasukan', data: months.map(m => bucket[m.key].income), backgroundColor: '#10b981', borderRadius: 5 },
+    { label: 'Tagihan ISP', data: months.map(m => bucket[m.key].isp), backgroundColor: '#6366f1', borderRadius: 5 },
+    { label: 'Biaya Admin', data: months.map(m => bucket[m.key].admin), backgroundColor: '#14b8a6', borderRadius: 5 },
+    { label: 'Pengeluaran', data: months.map(m => bucket[m.key].other), backgroundColor: '#f43f5e', borderRadius: 5 }
+  ];
+
+  if (cashflowChart) {
+    cashflowChart.data.labels = labels;
+    cashflowChart.data.datasets = datasets;
+    cashflowChart.options.scales.x.ticks.color = chartText;
+    cashflowChart.options.scales.y.ticks.color = chartText;
+    cashflowChart.options.scales.x.grid.color = chartGrid;
+    cashflowChart.options.scales.y.grid.color = chartGrid;
+    cashflowChart.options.plugins.legend.labels.color = chartText;
+    cashflowChart.update();
+  } else {
+    cashflowChart = new Chart(canvas.getContext('2d'), {
+      type: 'bar',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { color: chartText } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.dataset.label}: ${formatRp(ctx.parsed.y || 0)}`
+            }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { color: chartText },
+            grid: { color: chartGrid }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: { color: chartText, callback: (val) => 'Rp ' + (val / 1000) + 'rb' },
+            grid: { color: chartGrid }
+          }
         }
       }
-    }
-  });
+    });
+  }
 }
 
 function renderMembersTable() {
@@ -238,7 +285,7 @@ function renderMembersTable() {
         <td class="px-4 py-3">${statusBadge}</td>
         <td class="px-4 py-3">${methodInfo}</td>
         <td class="px-4 py-3 text-right admin-only ${state.isAdmin ? '' : 'hidden'} no-print whitespace-nowrap space-x-1.5">
-          ${(!isPaid && cleanPhone) ? `<a href="https://wa.me/${cleanPhone}?text=${waMsg}" target="_blank" class="text-xs text-emerald-600 font-medium hover:underline">WA</a>` : ''}
+          ${(!isPaid && cleanPhone) ? `<a href="https://wa.me/${cleanPhone}?text=${waMsg}" target="_blank" rel="noopener noreferrer" class="text-xs text-emerald-600 font-medium hover:underline">WA</a>` : ''}
           ${isPaid
             ? `<button onclick="cancelPayment('${payment.id}')" class="text-xs bg-slate-200 px-2.5 py-1 rounded hover:bg-slate-300">Batal</button>`
             : `<button onclick="openPayModal('${m.id}')" class="text-xs bg-emerald-600 text-white px-2.5 py-1 rounded hover:bg-emerald-700">Bayar</button>`}
@@ -510,10 +557,17 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
 document.getElementById('memberForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = document.getElementById('memberId').value;
+  const name = document.getElementById('memberName').value.trim();
+  const monthlyFee = Math.round(Number(document.getElementById('memberFee').value));
+  if (!name) return alert('Nama anggota wajib diisi.');
+  if (!Number.isFinite(monthlyFee) || monthlyFee < 0) {
+    return alert('Iuran bulanan harus berupa angka 0 atau lebih.');
+  }
+
   const payload = {
-    name: document.getElementById('memberName').value.trim(),
+    name,
     phone: document.getElementById('memberPhone').value.trim(),
-    monthly_fee: Number(document.getElementById('memberFee').value),
+    monthly_fee: monthlyFee,
     is_active: id ? document.getElementById('memberActive').checked : true
   };
 
@@ -554,10 +608,15 @@ document.getElementById('payForm').addEventListener('submit', async (e) => {
       proofUrl = pub.publicUrl;
     }
 
+    const amount = Math.round(Number(document.getElementById('payAmount').value));
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new Error('Nominal bayar harus berupa angka 0 atau lebih.');
+    }
+
     const { error } = await sb.from('payments').insert([{
       member_id: memberId,
       billing_month: state.selectedMonth,
-      amount: Number(document.getElementById('payAmount').value),
+      amount,
       payment_method: document.getElementById('payMethod').value,
       notes: document.getElementById('payNotes').value.trim() || null,
       proof_url: proofUrl
@@ -577,10 +636,17 @@ document.getElementById('payForm').addEventListener('submit', async (e) => {
 
 document.getElementById('expenseForm').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const title = document.getElementById('expenseTitle').value.trim();
+  const amount = Math.round(Number(document.getElementById('expenseAmount').value));
+  if (!title) return alert('Keterangan wajib diisi.');
+  if (!Number.isFinite(amount) || amount < 0) {
+    return alert('Nominal pengeluaran harus berupa angka 0 atau lebih.');
+  }
+
   const { error } = await sb.from('expenses').insert([{
     category: document.getElementById('expenseCategory').value,
-    title: document.getElementById('expenseTitle').value.trim(),
-    amount: Number(document.getElementById('expenseAmount').value),
+    title,
+    amount,
     billing_month: state.selectedMonth
   }]);
   if (error) return alert('Gagal mencatat pengeluaran: ' + error.message);

@@ -518,7 +518,6 @@
   // === 6. HITUNG & RENDER KARTU + GRAFIK 4 BATANG ===
   function applyIspSplit() {
     const selectedMonth = getSelectedMonth();
-    const allPayments = (typeof state !== 'undefined' && Array.isArray(state.allPayments)) ? state.allPayments : [];
     const allExpenses = (typeof state !== 'undefined' && Array.isArray(state.allExpenses)) ? state.allExpenses : [];
 
     const monthExpenses = allExpenses.filter(e => e.billing_month === selectedMonth);
@@ -528,7 +527,6 @@
 
     const ispTotal = ispExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
     const adminTotal = adminExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-    const otherTotal = otherExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
 
     setMoneyAnimated(statIspEl, ispTotal);
     statIspNoteEl.textContent = ispExpenses.length > 0
@@ -540,77 +538,11 @@
       ? (adminExpenses.length === 1 ? (adminExpenses[0].title || '1 transaksi tercatat') : `${adminExpenses.length} transaksi tercatat`)
       : 'Belum dicatat bulan ini';
 
-    expenseEl.textContent = formatRpLocal(otherTotal);
     if (expenseNoteEl) {
       expenseNoteEl.textContent = otherExpenses.length > 0
         ? `${otherExpenses.length} item (alat, perawatan, dll.)`
         : 'Perawatan, alat & lainnya';
     }
-
-    try {
-      if (typeof cashflowChart !== 'undefined' && cashflowChart) {
-        const [yr, mo] = selectedMonth.split('-').map(Number);
-        const months = [];
-        for (let i = 5; i >= 0; i--) {
-          const d = new Date(yr, (mo - 1) - i, 1);
-          months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-        }
-
-        const incomeSeries = months.map(key =>
-          allPayments.filter(p => p.billing_month === key).reduce((s, p) => s + (Number(p.amount) || 0), 0)
-        );
-        const ispSeries = months.map(key =>
-          allExpenses
-            .filter(e => e.billing_month === key && isIspExpense(e))
-            .reduce((s, e) => s + (Number(e.amount) || 0), 0)
-        );
-        const adminSeries = months.map(key =>
-          allExpenses
-            .filter(e => e.billing_month === key && isAdminFeeExpense(e))
-            .reduce((s, e) => s + (Number(e.amount) || 0), 0)
-        );
-        const otherSeries = months.map(key =>
-          allExpenses
-            .filter(e => e.billing_month === key && !isIspExpense(e) && !isAdminFeeExpense(e))
-            .reduce((s, e) => s + (Number(e.amount) || 0), 0)
-        );
-
-        const isDark = document.body.classList.contains('theme-dark');
-        const chartText = isDark ? '#cbd5e1' : '#64748b';
-        const chartGrid = isDark ? 'rgba(148, 163, 184, 0.15)' : 'rgba(15, 23, 42, 0.08)';
-
-        cashflowChart.data.datasets = [
-          { label: 'Pemasukan', data: incomeSeries, backgroundColor: '#10b981', borderRadius: 5 },
-          { label: 'Tagihan ISP', data: ispSeries, backgroundColor: '#6366f1', borderRadius: 5 },
-          { label: 'Biaya Admin', data: adminSeries, backgroundColor: '#14b8a6', borderRadius: 5 },
-          { label: 'Pengeluaran', data: otherSeries, backgroundColor: '#f43f5e', borderRadius: 5 }
-        ];
-
-        cashflowChart.options.scales = cashflowChart.options.scales || {};
-        cashflowChart.options.scales.x = cashflowChart.options.scales.x || {};
-        cashflowChart.options.scales.y = cashflowChart.options.scales.y || {};
-        cashflowChart.options.scales.x.ticks = { ...(cashflowChart.options.scales.x.ticks || {}), color: chartText };
-        cashflowChart.options.scales.y.ticks = {
-          ...(cashflowChart.options.scales.y.ticks || {}),
-          color: chartText,
-          callback: (val) => 'Rp ' + (val / 1000) + 'rb'
-        };
-        cashflowChart.options.scales.x.grid = { ...(cashflowChart.options.scales.x.grid || {}), color: chartGrid };
-        cashflowChart.options.scales.y.grid = { ...(cashflowChart.options.scales.y.grid || {}), color: chartGrid };
-        cashflowChart.options.plugins = cashflowChart.options.plugins || {};
-        cashflowChart.options.plugins.legend = {
-          position: 'bottom',
-          labels: { color: chartText }
-        };
-        cashflowChart.options.plugins.tooltip = {
-          callbacks: {
-            label: (ctx) => `${ctx.dataset.label}: ${formatRpLocal(ctx.parsed.y || 0)}`
-          }
-        };
-
-        cashflowChart.update('none');
-      }
-    } catch (_e) {}
   }
 
   if (typeof window.renderStatsAndChart === 'function') {
