@@ -11,6 +11,176 @@ function getLocalMonth() {
 const toNum = (v) => Number(v) || 0;
 const isIspExp = (e) => String(e?.category || '').trim().toLowerCase() === 'tagihan isp';
 const isAdminExp = (e) => String(e?.category || '').trim().toLowerCase() === 'biaya admin';
+const PROOF_BUCKET = 'bukti-bayar';
+const STORAGE_REMOVE_CHUNK_SIZE = 100;
+
+function notifyUser(message, isError = false) {
+  if (isError) {
+    console.error('[Keuangan WiFi-05]', message);
+  }
+  if (typeof showToast === 'function') {
+    showToast(message);
+  }
+}
+
+function askConfirm(message, options = {}) {
+  const {
+    title = 'Konfirmasi Tindakan',
+    confirmText = 'Ya, Hapus',
+    cancelText = 'Batal'
+  } = options;
+
+  return new Promise((resolve) => {
+    const isDark = document.body.classList.contains('theme-dark');
+    let settled = false;
+
+    // Lapisan overlay penuh layar
+    const overlay = document.createElement('div');
+    overlay.className = 'no-print fixed inset-0 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-[1px]';
+    overlay.style.zIndex = '100';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', title);
+
+    // Kotak kartu dialog
+    const card = document.createElement('div');
+    card.className = [
+      'w-full max-w-sm rounded-xl border shadow-xl p-5 space-y-4',
+      isDark ? 'bg-slate-800 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+    ].join(' ');
+
+    const heading = document.createElement('h3');
+    heading.className = 'text-base font-bold';
+    heading.textContent = title;
+
+    const body = document.createElement('p');
+    body.className = isDark ? 'text-sm text-slate-300 leading-relaxed' : 'text-sm text-slate-600 leading-relaxed';
+    body.textContent = message;
+
+    const actions = document.createElement('div');
+    actions.className = 'flex items-center justify-end gap-2 pt-1';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = [
+      'px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors',
+      isDark ? 'bg-slate-700 text-slate-100 hover:bg-slate-600' : 'bg-slate-200 text-slate-800 hover:bg-slate-300'
+    ].join(' ');
+    cancelBtn.textContent = cancelText;
+
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'px-3.5 py-2 rounded-lg text-xs font-medium bg-rose-600 text-white hover:bg-rose-700 cursor-pointer transition-colors';
+    confirmBtn.textContent = confirmText;
+
+    actions.appendChild(cancelBtn);
+    actions.appendChild(confirmBtn);
+    card.appendChild(heading);
+    card.appendChild(body);
+    card.appendChild(actions);
+    overlay.appendChild(card);
+
+    function finish(result) {
+      if (settled) return;
+      settled = true;
+      document.removeEventListener('keydown', onKeyDown);
+      overlay.remove();
+      resolve(result);
+    }
+
+    function onKeyDown(e) {
+      if (e.key === 'Escape') {
+        finish(false);
+      }
+    }
+
+    cancelBtn.addEventListener('click', () => finish(false));
+    confirmBtn.addEventListener('click', () => finish(true));
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) finish(false);
+    });
+
+    document.addEventListener('keydown', onKeyDown);
+    document.body.appendChild(overlay);
+
+    // Fokuskan tombol Batal secara bawaan agar tidak terhapus akibat tekan Enter tak sengaja
+    cancelBtn.focus();
+  });
+}
+
+function extractProofPath(proofUrl) {
+  if (!proofUrl || typeof proofUrl !== 'string') return null;
+
+  const trimmed = proofUrl.trim();
+  if (!trimmed) return null;
+
+  const escapedBucket = PROOF_BUCKET.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const storageRegex = new RegExp(
+    `\\/storage\\/v1\\/object\\/(?:public|sign|authenticated)\\/${escapedBucket}\\/([^?#]+)`
+  );
+  const match = trimmed.match(storageRegex);
+
+  let rawPath = '';
+  if (match && match[1]) {
+    rawPath = match[1];
+  } else if (!trimmed.includes('://')) {
+    // Mendukung format path relatif apabila sewaktu-waktu tidak disimpan sebagai URL penuh
+    rawPath = trimmed.split(/[?#]/)[0].replace(/^\/+/, '');
+    if (rawPath.startsWith(`${PROOF_BUCKET}/`)) {
+      rawPath = rawPath.slice(PROOF_BUCKET.length + 1);
+    }
+  } else {
+    return null;
+  }
+
+  const cleanPath = rawPath.replace(/^\/+/, '');
+  if (!cleanPath) return null;
+
+  try {
+    return decodeURIComponent(cleanPath);
+  } catch {
+    return cleanPath;
+  }
+}
+
+async function removeProofFiles(proofUrls) {
+  const uniquePaths = [...new Set((proofUrls || []).map(extractProofPath).filter(Boolean))];
+  if (!uniquePaths.length) {
+    return { removed: 0, failed: 0 };
+  }
+
+  if (typeof sb === 'undefined' || !sb?.storage) {
+    return {
+      removed: 0,
+      failed: uniquePaths.length,
+      error: new Error('Klien Supabase (sb) belum tersedia.')
+    };
+  }
+
+  let removed = 0;
+  let failed = 0;
+  let lastError = null;
+
+  for (let i = 0; i < uniquePaths.length; i += STORAGE_REMOVE_CHUNK_SIZE) {
+    const chunk = uniquePaths.slice(i, i + STORAGE_REMOVE_CHUNK_SIZE);
+    try {
+      const { error } = await sb.storage.from(PROOF_BUCKET).remove(chunk);
+      if (error) {
+        failed += chunk.length;
+        lastError = error;
+        console.warn('Gagal menghapus file bukti di Storage:', error);
+      } else {
+        removed += chunk.length;
+      }
+    } catch (err) {
+      failed += chunk.length;
+      lastError = err;
+      console.warn('Terjadi kendala saat menghubungi Storage:', err);
+    }
+  }
+
+  return lastError ? { removed, failed, error: lastError } : { removed, failed };
+}
 
 const state = {
   isAdmin: false,
@@ -371,27 +541,108 @@ function openProofModal(paymentId) {
 }
 
 async function cancelPayment(paymentId) {
-  if (!confirm('Batalkan status lunas pembayaran ini?')) return;
-  const p = state.allPayments.find(x => x.id === paymentId);
+  if (!paymentId) return;
 
-  // Hapus file bukti di storage jika ada
-  if (p?.proof_url && p.proof_url.includes('/bukti-bayar/')) {
-    const rawPath = p.proof_url.split('/bukti-bayar/')[1].split(/[?#]/)[0];
-    if (rawPath) await sb.storage.from('bukti-bayar').remove([decodeURIComponent(rawPath)]);
+  const confirmed = await askConfirm(
+    'Batalkan status lunas pembayaran ini?',
+    { title: 'Batalkan Pembayaran', confirmText: 'Ya, Batalkan', cancelText: 'Kembali' }
+  );
+  if (!confirmed) return;
+
+  try {
+    // 1. Cari URL bukti dari state lokal; bila tidak ada di state, ambil cadangan dari DB
+    const cachedPayment = (typeof state !== 'undefined' && Array.isArray(state.allPayments))
+      ? state.allPayments.find((x) => x.id === paymentId)
+      : undefined;
+
+    let proofUrl = cachedPayment ? (cachedPayment.proof_url || null) : null;
+    if (!cachedPayment) {
+      const { data: existingPayment, error: fetchErr } = await sb
+        .from('payments')
+        .select('proof_url')
+        .eq('id', paymentId)
+        .maybeSingle();
+
+      if (fetchErr) {
+        console.warn('Gagal mengambil data bukti sebelum pembatalan:', fetchErr);
+      } else {
+        proofUrl = existingPayment?.proof_url || null;
+      }
+    }
+
+    // 2. Hapus catatan pembayaran di database terlebih dahulu
+    const { error: deleteErr } = await sb.from('payments').delete().eq('id', paymentId);
+    if (deleteErr) {
+      notifyUser('Gagal membatalkan: ' + deleteErr.message, true);
+      return;
+    }
+
+    // 3. Bersihkan file bukti di Storage setelah catatan DB dipastikan terhapus
+    const { failed } = await removeProofFiles([proofUrl]);
+    if (failed > 0) {
+      notifyUser(
+        'Pembayaran dibatalkan, namun file bukti gagal dihapus dari Storage.',
+        true
+      );
+    } else {
+      notifyUser('Pembayaran dibatalkan');
+    }
+
+    if (typeof loadData === 'function') {
+      await loadData();
+    }
+  } catch (err) {
+    notifyUser('Gagal membatalkan pembayaran: ' + (err?.message || 'Terjadi kesalahan.'), true);
   }
-
-  const { error } = await sb.from('payments').delete().eq('id', paymentId);
-  if (error) return alert('Gagal membatalkan: ' + error.message);
-  showToast('Pembayaran dibatalkan');
-  loadData();
 }
 
 async function deleteMember(memberId) {
-  if (!confirm('Hapus permanen anggota beserta riwayat pembayarannya? Jika hanya berhenti sementara, pilih Edit lalu nonaktifkan.')) return;
-  const { error } = await sb.from('members').delete().eq('id', memberId);
-  if (error) return alert('Gagal menghapus: ' + error.message);
-  showToast('Anggota dihapus');
-  loadData();
+  if (!memberId) return;
+
+  const confirmed = await askConfirm(
+    'Hapus permanen anggota beserta riwayat pembayarannya? Jika hanya berhenti sementara, pilih Edit lalu nonaktifkan.',
+    { title: 'Hapus Permanen Anggota', confirmText: 'Hapus Anggota', cancelText: 'Batal' }
+  );
+  if (!confirmed) return;
+
+  try {
+    // 1. Ambil seluruh URL bukti milik anggota langsung dari database sebelum data dihapus
+    const { data: memberPayments, error: fetchPayErr } = await sb
+      .from('payments')
+      .select('proof_url')
+      .eq('member_id', memberId);
+
+    if (fetchPayErr) {
+      notifyUser('Gagal memeriksa bukti bayar anggota: ' + fetchPayErr.message, true);
+      return;
+    }
+
+    const proofUrls = (memberPayments || []).map((p) => p.proof_url).filter(Boolean);
+
+    // 2. Hapus data anggota di database terlebih dahulu
+    const { error: deleteErr } = await sb.from('members').delete().eq('id', memberId);
+    if (deleteErr) {
+      notifyUser('Gagal menghapus: ' + deleteErr.message, true);
+      return;
+    }
+
+    // 3. Baru hapus seluruh file bukti terkait di Storage dalam satu proses batch
+    const { failed } = await removeProofFiles(proofUrls);
+    if (failed > 0) {
+      notifyUser(
+        `Anggota dihapus, namun ${failed} file bukti gagal dibersihkan dari Storage.`,
+        true
+      );
+    } else {
+      notifyUser('Anggota dihapus');
+    }
+
+    if (typeof loadData === 'function') {
+      await loadData();
+    }
+  } catch (err) {
+    notifyUser('Gagal menghapus anggota: ' + (err?.message || 'Terjadi kesalahan.'), true);
+  }
 }
 
 async function deleteExpense(expenseId) {
