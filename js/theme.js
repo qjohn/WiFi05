@@ -132,11 +132,12 @@
     };
   }
 
-  function applyTheme(raw) {
+  function applyTheme(raw, { syncChart = true } = {}) {
     const t = sanitizeTheme(raw);
     currentTheme = t;
     const root = document.documentElement;
     const isDark = t.mode === 'dark';
+    const prevIsDark = document.body.classList.contains('theme-dark');
     const sidebarLight = isLightColor(t.sidebar);
     const primaryLight = isLightColor(t.primary);
 
@@ -164,7 +165,7 @@
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', t.sidebar);
 
-    // Sinkronkan warna teks & garis grafik Chart.js
+    // Sinkronkan warna teks & garis default Chart.js (aman, hanya string)
     const chartText = isDark ? '#cbd5e1' : '#64748b';
     const chartGrid = isDark ? 'rgba(148, 163, 184, 0.15)' : 'rgba(15, 23, 42, 0.08)';
     if (window.Chart) {
@@ -173,22 +174,17 @@
         window.Chart.defaults.scale.grid.color = chartGrid;
       }
     }
-    try {
-      if (typeof cashflowChart !== 'undefined' && cashflowChart) {
-        const opts = cashflowChart.options = cashflowChart.options || {};
-        opts.scales = opts.scales || {};
-        opts.scales.x = opts.scales.x || {};
-        opts.scales.y = opts.scales.y || {};
-        opts.scales.x.ticks = { ...(opts.scales.x.ticks || {}), color: chartText };
-        opts.scales.y.ticks = { ...(opts.scales.y.ticks || {}), color: chartText };
-        opts.scales.x.grid = { ...(opts.scales.x.grid || {}), color: chartGrid };
-        opts.scales.y.grid = { ...(opts.scales.y.grid || {}), color: chartGrid };
-        opts.plugins = opts.plugins || {};
-        opts.plugins.legend = opts.plugins.legend || {};
-        opts.plugins.legend.labels = { ...(opts.plugins.legend.labels || {}), color: chartText };
-        cashflowChart.update('none');
-      }
-    } catch (_e) {}
+
+    // Saat live preview ganti Mode Terang/Gelap, serahkan rebuild grafik ke app.js
+    if (
+      syncChart &&
+      prevIsDark !== isDark &&
+      typeof cashflowChart !== 'undefined' &&
+      cashflowChart &&
+      typeof window.renderStatsAndChart === 'function'
+    ) {
+      window.renderStatsAndChart();
+    }
   }
 
   function syncThemeForm(t) {
@@ -232,7 +228,7 @@
     const data = e.detail;
     if (data && data.theme_config && Object.keys(data.theme_config).length > 0) {
       const clean = sanitizeTheme(data.theme_config);
-      applyTheme(clean);
+      applyTheme(clean, { syncChart: false });
       syncThemeForm(clean);
       try {
         localStorage.setItem(CACHE_KEY, JSON.stringify(clean));

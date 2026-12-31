@@ -200,6 +200,7 @@ const state = {
 };
 
 let cashflowChart = null;
+let lastChartDark = null;
 let toastTimer = null;
 let hasLoadedOnce = false;
 
@@ -364,22 +365,31 @@ function renderStatsAndChart() {
     { label: 'Pengeluaran', data: months.map(m => bucket[m.key].other), backgroundColor: '#f43f5e', borderRadius: 5 }
   ];
 
+  let isRebuild = false;
   if (cashflowChart) {
-    cashflowChart.data.labels = labels;
-    cashflowChart.data.datasets = datasets;
-    cashflowChart.options.scales.x.ticks.color = chartText;
-    cashflowChart.options.scales.y.ticks.color = chartText;
-    cashflowChart.options.scales.x.grid.color = chartGrid;
-    cashflowChart.options.scales.y.grid.color = chartGrid;
-    cashflowChart.options.plugins.legend.labels.color = chartText;
-    cashflowChart.update();
-  } else {
+    if (cashflowChart.canvas === canvas && lastChartDark === isDark) {
+      try {
+        cashflowChart.data.labels = labels;
+        cashflowChart.data.datasets = datasets;
+        cashflowChart.update();
+        return;
+      } catch (err) {
+        console.warn('Update grafik gagal, membangun ulang:', err);
+      }
+    }
+    isRebuild = true;
+    try { cashflowChart.destroy(); } catch {}
+    cashflowChart = null;
+  }
+
+  try {
     cashflowChart = new Chart(canvas.getContext('2d'), {
       type: 'bar',
       data: { labels, datasets },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        ...(isRebuild ? { animation: false } : {}),
         plugins: {
           legend: { position: 'bottom', labels: { color: chartText } },
           tooltip: {
@@ -401,6 +411,9 @@ function renderStatsAndChart() {
         }
       }
     });
+    lastChartDark = isDark;
+  } catch (err) {
+    console.error('Gagal membuat grafik:', err);
   }
 }
 
@@ -667,9 +680,6 @@ function copyWhatsAppRecap() {
     if (p) paidList.push(`- ${m.name} (${formatRp(p.amount)})`);
     else unpaidList.push(`- ${m.name} (${formatRp(m.monthly_fee)})`);
   });
-
-  const isIspExp = (e) => String(e?.category || '').trim().toLowerCase() === 'tagihan isp';
-  const isAdminExp = (e) => String(e?.category || '').trim().toLowerCase() === 'biaya admin';
 
   const collected = monthPayments.reduce((s, p) => s + toNum(p.amount), 0);
   const ispMonth = monthExpenses.filter(isIspExp).reduce((s, e) => s + toNum(e.amount), 0);
@@ -940,9 +950,13 @@ document.addEventListener('keydown', (e) => {
 
 // === INISIALISASI ===
 sb.auth.onAuthStateChange((event, session) => {
+  const prevIsAdmin = state.isAdmin;
   state.isAdmin = Boolean(session);
   if (event === 'INITIAL_SESSION' || !hasLoadedOnce) {
     updateAdminUI();
+    return;
+  }
+  if (event === 'TOKEN_REFRESHED' || prevIsAdmin === state.isAdmin) {
     return;
   }
   renderAll();
