@@ -239,14 +239,6 @@ function updateAdminUI() {
       el.classList.toggle('hidden', !state.isAdmin);
     }
   });
-
-  if (!state.isAdmin) {
-    const infoPanel = document.getElementById('tab-info');
-    if (infoPanel && !infoPanel.classList.contains('hidden')) {
-      infoPanel.classList.add('hidden');
-      document.querySelector('button[data-tab="dashboard"]')?.click();
-    }
-  }
 }
 
 // === AMBIL & RENDER DATA ===
@@ -440,8 +432,11 @@ function renderMembersTable() {
     const payment = monthPayments.find(p => p.member_id === m.id);
     const isPaid = Boolean(payment);
     const cleanPhone = (m.phone || '').replace(/\D/g, '').replace(/^0/, '62');
+    const qrisLine = /^https?:\/\//i.test(state.settings.qris_url || '')
+      ? `\n\nScan/Unduh QRIS: ${state.settings.qris_url}`
+      : '';
     const waMsg = encodeURIComponent(
-      `Halo ${m.name}, pengingat iuran ${state.settings.group_name} periode ${state.selectedMonth} sebesar ${formatRp(m.monthly_fee)} (jatuh tempo tgl ${state.settings.due_day}).\n\nInfo bayar:\n${state.settings.payment_info}`
+      `Halo ${m.name}, pengingat iuran ${state.settings.group_name} periode ${state.selectedMonth} sebesar ${formatRp(m.monthly_fee)} (jatuh tempo tgl ${state.settings.due_day}).\n\nInfo bayar:\n${state.settings.payment_info}${qrisLine}`
     );
 
     const statusBadge = isPaid
@@ -707,6 +702,17 @@ function copyWhatsAppRecap() {
     `- Pengeluaran Lainnya: ${formatRp(otherExpMonth)}`,
     `- Total Saldo Kas: ${formatRp(balance)}`,
     ``,
+    ...(() => {
+      const lines = [];
+      const payInfo = String(state.settings.payment_info || '').trim();
+      if (payInfo && payInfo !== 'Belum diatur.') {
+        lines.push(`💳 *Info Pembayaran:*\n${payInfo}`);
+      }
+      if (/^https?:\/\//i.test(state.settings.qris_url || '')) {
+        lines.push(`QRIS: ${state.settings.qris_url}`);
+      }
+      return lines.length ? [...lines, ``] : [];
+    })(),
     `Cek detail lengkap: ${window.location.href}`
   ].join('\n');
 
