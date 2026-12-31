@@ -34,6 +34,9 @@
           <button data-tab="expenses" type="button" class="tab-btn whitespace-nowrap text-left px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer">
             Pengeluaran
           </button>
+          <button data-tab="speedtest" type="button" class="tab-btn whitespace-nowrap text-left px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer">
+            Cek Kecepatan
+          </button>
           <button data-tab="info" type="button" class="tab-btn admin-only hidden whitespace-nowrap text-left px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer">
             Info Bayar & Pengaturan
           </button>
@@ -178,6 +181,47 @@
             <ul id="expenseList" class="divide-y divide-slate-100 text-sm">
               <li class="px-5 py-8 text-center text-slate-400">Memuat data...</li>
             </ul>
+          </section>
+        </div>
+
+        <!-- TAB CEK KECEPATAN -->
+        <div id="tab-speedtest" class="tab-panel hidden no-print space-y-4">
+          <section class="bg-white p-5 lg:p-6 rounded-xl shadow-sm border border-slate-200 space-y-5">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Tes Kecepatan Internet</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Pilih layanan di bawah untuk menguji kecepatan koneksi di tab baru agar pengujian tetap ringan dan akurat.</p>
+            </div>
+
+            <div class="bg-blue-50 border border-blue-100 rounded-lg p-3.5 text-xs text-slate-700">
+              <p class="font-semibold text-blue-800 mb-1">Tips sebelum mengetes</p>
+              <p>Pastikan HP/laptop tersambung ke <strong>WiFi dari router rumah masing-masing</strong> (bukan data seluler). Hasil bisa dipengaruhi jarak dari router, jumlah perangkat yang sedang terhubung, serta pemakaian anggota lain saat pengujian berlangsung.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4">
+                <div>
+                  <h3 class="font-bold text-slate-900">Fast.com</h3>
+                  <p class="text-xs text-slate-500 mt-1">Tampilan ringan dan langsung berjalan otomatis begitu halaman terbuka. Cocok untuk cek cepat kecepatan unduh.</p>
+                </div>
+                <a href="https://fast.com" target="_blank" rel="noopener noreferrer" class="bg-blue-600 text-white text-sm font-medium px-4 py-2.5 rounded-lg text-center hover:bg-blue-700">
+                  Mulai Tes di Fast.com
+                </a>
+              </div>
+
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4">
+                <div>
+                  <h3 class="font-bold text-slate-900">Speedtest.net</h3>
+                  <p class="text-xs text-slate-500 mt-1">Menampilkan hasil lengkap berupa kecepatan unduh, unggah, serta ping/latensi.</p>
+                </div>
+                <a href="https://www.speedtest.net" target="_blank" rel="noopener noreferrer" class="bg-blue-600 text-white text-sm font-medium px-4 py-2.5 rounded-lg text-center hover:bg-blue-700">
+                  Mulai Tes di Speedtest.net
+                </a>
+              </div>
+            </div>
+
+            <p class="text-[11px] text-slate-400">
+              Jika kecepatan terasa jauh di bawah normal setelah beberapa kali tes, coba restart router sebentar lalu kirim tangkapan layar hasil tes ke admin.
+            </p>
           </section>
         </div>
 
@@ -460,7 +504,7 @@
   <script src="js/config.js"></script>
   <script src="js/app.js?v=4"></script>
   <script src="js/theme.js?v=4"></script>
-  <script src="js/layout.js?v=8"></script>
+  <script src="js/layout.js?v=9"></script>
   <script src="js/cache.js?v=2"></script>
   <script src="js/motion.js?v=6"></script>
 </body>

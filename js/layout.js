@@ -589,7 +589,7 @@
 
   const SECTION_KEYS = ['stats', 'chart', 'actions'];
   const CARD_KEYS = ['isp', 'adminFee', 'unpaid', 'collected', 'expense', 'balance'];
-  const NAV_KEYS = ['dashboard', 'members', 'expenses', 'info'];
+  const NAV_KEYS = ['dashboard', 'members', 'expenses', 'speedtest', 'info'];
   const BLOCK_TYPES = ['note', 'callout', 'list', 'contact'];
   const ACCENTS = ['blue', 'emerald', 'amber', 'rose', 'slate'];
   const MAX_CUSTOM_BLOCKS = 20;
@@ -628,7 +628,8 @@
     sidebarPos: 'left',
     pageWidth: 'full',
     actionsMovedToBottom: true,
-    ispCardsAdded: true
+    ispCardsAdded: true,
+    speedtestNavAdded: true
   };
 
   let savedLayout = cloneLayout(DEFAULT_LAYOUT);
@@ -1228,6 +1229,14 @@
       ? sanitizeOrder(r.statCards, CARD_KEYS)
       : [...CARD_KEYS];
 
+    let navOrder = sanitizeOrder(r.navOrder, NAV_KEYS);
+    if (!r.speedtestNavAdded) {
+      navOrder = navOrder.filter(k => k !== 'speedtest');
+      const expIdx = navOrder.indexOf('expenses');
+      if (expIdx !== -1) navOrder.splice(expIdx + 1, 0, 'speedtest');
+      else navOrder.push('speedtest');
+    }
+
     const rawCols = Number(r.statCols);
     const statCols = [1, 2, 3, 6].includes(rawCols) ? rawCols : 3;
 
@@ -1237,14 +1246,15 @@
         ? r.hiddenSections.filter(k => allowedSections.includes(k))
         : [],
       statCards,
-      navOrder: sanitizeOrder(r.navOrder, NAV_KEYS),
+      navOrder,
       customBlocks,
       statCols,
       chartHeight: [260, 420, 560].includes(Number(r.chartHeight)) ? Number(r.chartHeight) : 420,
       sidebarPos: r.sidebarPos === 'right' ? 'right' : 'left',
       pageWidth: r.pageWidth === 'boxed' ? 'boxed' : 'full',
       actionsMovedToBottom: true,
-      ispCardsAdded: true
+      ispCardsAdded: true,
+      speedtestNavAdded: true
     };
   }
 
